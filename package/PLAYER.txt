@@ -1,0 +1,197 @@
+BBS Golf v3.0b   |   Player guide
+
+Choose a printable CP437 handle up to 31 characters long. Accented
+letters supported by CP437 are welcome. For unsupported characters,
+ask your Sysop about a compatible handle. Keep name-only logins stable.
+
+Use ANSI at 80x25 or 80x24. The white dot is your ball. The white v
+shows your aim. The red pin marks the target from the tee.
+
+Cyan shows aiming and shot controls. Green switches practice areas.
+Magenta keys with red labels control clubs and wind. Gray keys handle
+help, redraw and the clubhouse.
+
+Golden Pines C.C.   |   18 holes   |   Par 72   |   7,451 yards
+
+Grand Rapids C.C.   |   18 holes   |   Par 72   |   7,035 yards
+Angel City C.C.     |   18 holes   |   Par 72   |   7,073 yards
+Oso Municipal       |   18 holes   |   Par 70   |   6,223 yards
+
+Clubhouse
+  Enter plays the displayed course or resumes your saved round.
+  New rounds default to 18 holes. L opens Round length. Press F for
+  holes 1-9, B for holes 10-18, A for all 18 or Q to cancel. Press
+  Enter in the clubhouse to start the displayed round. B at the
+  clubhouse still exits. Resuming keeps your saved length.
+  G opens the course list. Choose F, B or A before pressing a course
+  number to start. An open round takes priority.
+  T opens practice. Y shows your status. D lists distances.
+  I opens instructions. P shows prizes. R shows cash rankings.
+  C lists course records. Press a course number to switch lists.
+  F, B and A switch between front nine, back nine and all 18 on
+  the course records, status and prizes screens. Your scores appear
+  in yellow. Each length has its own course top ten and personal best.
+  Cash rankings include all lengths. Q returns to the clubhouse.
+Use the same arrows and swing meter in both modes. Practice is unscored.
+
+Color mode
+  M switches between Classic 16 (the default) and XTerm 256.
+  This choice is saved. In XTerm 256, colored stars on dark green
+  mark trees. Stripes mark mown grass. Blue shades mark water.
+
+  Press R to redraw on the course. Change colors in the clubhouse
+  or between shots. Wait for the ball to stop before switching.
+  Shading never changes a lie or a shot.
+
+Round controls
+  Arrows or A/D and 8/2   Move the white v to choose your direction.
+  0                       Aim directly at the pin.
+  9 / 3                   Choose a longer / shorter club.
+  Enter                   Ready a shot or continue from its result.
+  Space                   Start, set power, then snap at the white line.
+  S                       Scorecard. Press S or Enter to go back.
+  H or ?                  Help. Enter returns to the same shot.
+  R / Ctrl+L              Redraw without changing the meter.
+  X / Escape              Clubhouse. Enter resumes this round.
+  Q                       Clubhouse. Enter resumes this round.
+  B in the clubhouse      Back to BBS or local console. Progress is saved.
+  A in the clubhouse      Abandon an active round. Y confirms. Enter cancels.
+
+Finish a swing before opening menus. Press Enter after a hole to go
+to the next tee. Enter after the last hole opens your final card.
+The card shows only the selected holes with their actual numbers.
+OUT covers 1-9 and IN covers 10-18. Each nine has its own par.
+Strokes include penalties. Score against par covers finished holes.
+The limit is 10 per hole. Picked up means you reached that limit.
+
+Wind is fixed for the hole. Yellow points downwind. Center points
+at the pin. To avoid a hazard, move the marker to choose a better
+line. The suggested club is the shortest that reaches in still air
+at 100% or the longest available. Adjust for the wind yourself.
+The At 100% distance accounts for the lie. Fairway and tee give full
+carry, rough 90%, deep rough 80%, trees 75% and sand 70%.
+Use a wedge at low power to chip. A tree may intercept your flight.
+
+Blue water adds one penalty stroke. Drop back to a safe cell along
+the shot path or replay from the previous lie. Out of bounds adds
+one penalty stroke and returns you to the previous lie.
+The white dot on a water result marks the landing. Next lie shows
+the remaining distance after the drop. Enter shows where to play.
+The close-up uses the same ground as the full course. Zoom changes
+as the ball approaches the pin. Read distances in feet on the green.
+
+Precision putting
+  Distance to cup         Roll at 100%
+  Under 5 feet               8 feet
+  5 to under 10 feet        15 feet
+  10 through 20 feet        30 feet
+  Over 20 feet              55 feet
+
+Check At 100% before every putt. For a 2-foot putt, aim at the cup
+and try 25% power. Press Enter, then tap Space to start and again to
+set distance. No snap or wind. Stop within 9 inches of the pin to
+sink the ball. A hard putt can roll past the cup or off the green.
+
+Practice controls
+  T                       Switch between Golden Pines 18 and Angel City 6.
+  Left / Right or A / D   Move the aim marker one column.
+  Up / Down or 8 / 2      Move the aim marker one row.
+  0                       Center the marker between tee and pin.
+  W                       Cycle N, E, S and W at the selected speed.
+  - / +                   Choose 5, 10, 14 or 18 mph. = also raises.
+  C                       Toggle Calm. W from Calm selects North.
+  V                       Roll a random wind for this tee.
+  9                       Club up to a longer club.
+  3                       Club down to a shorter club.
+  Enter                   Ready the shot.
+  Space                   Start the red power bar.
+  Space                   Lock power. Yellow shows extra power.
+  Space                   Snap as cyan reaches the white line.
+
+Tap and release. Holding Space can generate repeats on some terminals.
+Aim for snap zero. Early (+) draws left and late (-) fades right.
+You can snap from 15 columns early to four late. Without another tap,
+the meter turns at 109% and finishes four columns late. On the tee,
+net power loses five points per tick up to half the selected power
+rounded down. At snap -4, 38% leaves 19% and 40% leaves 20%.
+
+The first tick turns a drive two degrees. At 100% power or less,
+misses of 2, 3 and 4 ticks turn 5, 8 and 11 degrees. At 109% they
+turn 14, 26 and 36 degrees. The penalty rises between these powers.
+Each additional early tick adds another three degrees.
+The same turn applies to every tee club. Shorter shots travel less
+far off line. A centered snap always starts on the aim line.
+
+Wind is named for where it comes from. North is up. The compass
+points where the ball is pushed. N pushes down, E left, S up and
+W right. A star marks a diagonal push after a random wind.
+Calm has no push. C restores the prior wind. Below 5 mph, - sets
+Calm. From Calm, + sets 5 mph. Wind controls are for tee practice.
+Changing wind resets a completed shot and retains aim and club.
+Full drift shows the estimated sideways or lengthwise movement
+from wind alone at the intended landing, before any tree stops.
+One map column spans 10 yards and a row spans 25. A light wind
+may change the distance or drift without changing the map cell.
+
+Short shots drift less. The distance shown includes wind and stops at a tree
+hit. The same shot in the same wind follows the same line. Trees
+can still stop it by chance. You can also finish in the trees
+without being intercepted. Wait for the result before resetting.
+
+On either tee or the green, use all four arrows to aim. Move the
+marker closer or farther to pick your line. Club and power set
+how far the ball travels. Aim shows the column and row, counted
+from 1, or Center. The map is 60 columns wide and 16 rows deep.
+The same marker cell can mean a different angle on another tee.
+A marker directly on the ball points north. Enter after a result
+keeps your aim, wind and club. Changing tees restores the default
+wind and club. Golden Pines starts at E 18 and Angel City at E 14.
+
+Putting
+  G opens the green for the current hole or returns to that tee.
+  You start 24 feet west of the cup on a flat lie. The putter rolls
+  about 55 feet at 100%. Start at center aim and try 44% power.
+  Press Enter, then tap Space to start and again to putt. No snap.
+  At 109% the putt starts automatically. The black square is the cup.
+
+Between practice shots
+  Enter       Reset the ball after a result, keeping club and aim.
+  H or ?      Show controls. Enter returns to the same setup.
+  R / Ctrl+L  Redraw the screen. The clock keeps running.
+  X / Escape  Practice menu. 1 Golden Pines, 2 Angel City, G green.
+              Enter resumes. T returns to the tee.
+  Q           Return to the clubhouse. During a swing, Q takes you
+              there as soon as the shot settles.
+
+Use upper- or lowercase keys. The number row works regardless of Num
+Lock. A keypad works when the terminal sends the equivalent keys.
+Practice wind, club and tee changes do not affect an active round.
+
+Your golfer
+  When offered, Enter chooses your handle for public scores. R uses
+  your real name. On later visits press Enter to resume the last saved
+  shot or M to visit the clubhouse. Your original wind, penalties and
+  ball position return. Aim and club suggestions reset for each shot.
+  Leaving before contact keeps the old lie. Once the ball starts moving,
+  the new result counts even if the connection drops. No time limit on
+  saved games. Only one round can be open per golfer.
+
+Fictional dollars
+  Each nine costs half the round fee and pays half the prizes,
+  rounded down to whole dollars per award. The daily fee and wager
+  amounts stay the same. Each length uses one daily start.
+  Check P for current awards. The first stroke commits the round fee,
+  first-start daily fee and any optional stake. Returning costs nothing.
+  Low funds waive fees. Completed holes pay immediately. The final card
+  shows your round awards and charges. Quitting an unfinished round with
+  Q saves it. Explicitly abandoning it with A then Y forfeits any paid
+  stake. A cancelled round before the first stroke costs nothing.
+  If the Sysop enabled the optional wager trial, Enter declines. Choose
+  1 or 2 for a displayed amount. Finish at par or better for twice the
+  stake including the original amount. Otherwise you lose the stake.
+  Finish a round to qualify for cash standings. A daily start limit
+  still permits resuming a paid round. Daily play time includes practice.
+
+If maintenance is running, the door checks again every five seconds.
+Press Q while waiting to return to the BBS now. After 30 seconds the
+door returns you automatically. Try again later or contact your Sysop.

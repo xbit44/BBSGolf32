@@ -1,0 +1,33 @@
+BBS Golf v3.0b | Windows build and relink
+
+Run from a clean source folder outside any live installation.
+
+OpenDoors 6.4.0 development, RealDeuce/OpenDoors
+01809ceea9f815008b13fc39169aaec53048ad2c
+od-source.zip is the original upstream snapshot. Its SHA256 is
+6656e29481033c1b650cf67d252d575060b050674a0594dc830c9323f74f7454.
+ODInQue-win32.patch contains the only change to those source inputs.
+See licenses/OpenDoors.txt. Keep the original source notices.
+
+Tested with Visual Studio Build Tools 18, MSVC 19.51 x86, static /MT,
+C++20, Release, Ninja, CMake and Windows SDK. Use an x86 developer
+PowerShell. You may substitute a compatible modified
+library to relink the application.
+
+To build the pinned library and application from source, use these
+commands in a fresh working copy. They assume git and Ninja on PATH.
+Apply the patch once. Use a new output directory for each revision.
+
+Expand-Archive -LiteralPath od-source.zip -DestinationPath upstream
+$od = (Get-Item upstream/OpenDoors-01809ceea9f815008b13fc39169aaec53048ad2c).FullName
+$patch = (Get-Item ODInQue-win32.patch).FullName
+git -C $od apply --check $patch
+git -C $od apply $patch
+cmake -S $od -B libbuild -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DOPENDOORS_BUILD_EXAMPLES=OFF -DOPENDOORS_BUILD_SHARED=OFF -DOPENDOORS_BUILD_MSVC_STATIC_MT=ON "-DCMAKE_INSTALL_PREFIX=$pwd/sdk"
+cmake --build libbuild
+cmake --install libbuild
+cmake -S . -B app -G Ninja -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$pwd/sdk"
+cmake --build app
+.\app\BBSGOLF32.exe --version
+
+Use the guides for this platform. libpq loads at run time only for PostgreSQL.

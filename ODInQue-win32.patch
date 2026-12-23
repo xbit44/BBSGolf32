@@ -1,0 +1,29 @@
+--- a/src/ODInQue.c
++++ b/src/ODInQue.c
+@@ -503,6 +503,10 @@
+ 
+       for(;;)
+       {
++         /* BBSGolf32 private fix, 2026-12-21. A kernel call can shut
++          * down the session and release the input queue before returning. */
++         if(eODLifecycleState >= kODLifecycleExitPending)
++            return(kODRCGeneralFailure);
+          /* Console keys and remote bytes are collected by the kernel.
+           * Waiting on the semaphore alone cannot wake it for those events. */
+          if(ODSemaphoreDown(pInputQueueInfo->hItemCountSemaphore, 0)
+@@ -512,13 +516,13 @@
+          }
+          /* Poll both sources before allowing a wait on the port. */
+          CALL_KERNEL_IF_NEEDED();
++         if(eODLifecycleState >= kODLifecycleExitPending)
++            return(kODRCGeneralFailure);
+          if(ODSemaphoreDown(pInputQueueInfo->hItemCountSemaphore, 0)
+             == kODRCSuccess)
+          {
+             break;
+          }
+-         if(eODLifecycleState >= kODLifecycleExitPending)
+-            return(kODRCGeneralFailure);
+          if(Timeout == 0)
+             return(kODRCTimeout);
+          if(Timeout != OD_NO_TIMEOUT && ODTimerElapsed(&Timer))

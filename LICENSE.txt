@@ -1,0 +1,31 @@
+BBS Golf v3.0b   |   Public beta and credits
+
+Original BBS Golf by Chris Neubauer, Neubauer Applications Uncorp.
+Historical BBS Golf v2.56 (c) 1993. This release includes the supplied
+Golden Pines, Grand Rapids, Angel City and Oso Municipal course files. DOS v2.56 is the gameplay reference.
+It includes no DOS game executable, Pascal source or player files.
+
+       Native Modernization
+          xbit - X-Bit BBS
+       Co-Authored-By: codex
+              2026
+
+This beta is free to play and host. No registration is required.
+You may distribute the intact beta with its credits and notices.
+All other rights in the game and course data are reserved except as
+provided here or under the applicable third-party licenses.
+Third-party licenses and their permissions remain in effect.
+
+OpenDoors by Brian Pirie and contributors, including Deuce.
+https://github.com/RealDeuce/OpenDoors
+Revision 01809ceea9f815008b13fc39169aaec53048ad2c (6.4.0 development).
+The Windows build uses ODInQue-win32.patch. Unix builds are unmodified.
+See licenses/OpenDoors.txt and licenses/Trio.txt.
+
+The v3.0b source ZIP on the release page includes the exact OpenDoors
+source archive, Windows patch, application source and build instructions.
+https://github.com/xbit44/BBSGolf32/releases/tag/v3.0b
+You may modify the game for your own use, modify or replace OpenDoors,
+relink and reverse engineer for debugging those changes. Keep notices.
+
+SQLite 3.53.4 amalgamation, public domain. https://sqlite.org/

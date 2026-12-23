@@ -1,0 +1,393 @@
+BBS Golf v3.0b   |   Sysop guide
+
+Shared board on PostgreSQL (optional)
+  Use SQLite for one machine. Leave the supplied INI alone for that.
+  Use PostgreSQL to play the same board across machines. No SQLite
+  import or synchronization is performed. Start with an empty test game.
+  Keep the old folder and database intact. Never share SQLite over a LAN.
+
+  Use one private UTF8 database on PostgreSQL 14 or later. As its DBA,
+  create an ordinary login named golfapp and set a strong password
+  privately. Give this login no administrator or database creation rights.
+  Create a dedicated database named bbsgolf. In that database run
+
+    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+    CREATE SCHEMA golf AUTHORIZATION golfapp;
+
+  Restrict server access to trusted hosts with TLS and SCRAM. Use one
+  server time zone for the game. First setup records the active PostgreSQL
+  TimeZone and shared rules. Board midnight follows that clock. All hosts
+  need matching game settings and courses. Use a direct connection for
+  each caller. Transaction pooling will break session locks.
+
+  Install the matching PostgreSQL client runtime separately.
+  Install a PostgreSQL client package providing libpq.so.5.
+  Use the BBS service account for the door and its tools. Set PGSERVICEFILE
+  to the full path of a private file containing a connection profile like
+
+    [bbsgolf]
+    host=golf.example.invalid
+    port=5432
+    dbname=bbsgolf
+    user=golfapp
+    sslmode=verify-full
+    sslrootcert=/private/path/to/server-ca.crt
+
+  Replace the address, port and CA path. Use the server certificate name.
+  Set PGPASSFILE to a separate private file with one matching record
+  host:port:database:user:password. Limit access to the service account
+  (0600 on Unix). Keep secrets out of the game folder and command line.
+  Use the same environment when running --check, --maint or --editor.
+
+  Edit the existing sections of the INI. Do not duplicate keys.
+
+    [Database]
+    Engine=PostgreSQL
+    Service=bbsgolf
+    BoardID=sfxhq
+
+    [Players]
+    AllowNameFallback=No
+
+  Choose stable IDs of 1 to 48 ASCII letters, digits, underscores or
+  hyphens for Service and BoardID. Service selects the local profile.
+  Only installations using the same trusted caller directory may share
+  a BoardID. BoardID, drop format and exact caller ID identify a golfer.
+  Use one format consistently. A blank or zero ID cannot play. Changing
+  the alias keeps the save. Changing BoardID creates a separate identity.
+  Different boards in this database still share standings and backups.
+
+  Run --check, then --maint once on one host to initialize, then --check
+  on every host. Disable door access on failure. An unavailable database
+  stops board play. Reconnect to see the last committed shot. Never change
+  to SQLite to work around an outage. --local always uses local SQLite.
+  DataPath still holds local presence files. Keep it writable on each host.
+
+  PostgreSQL overrides the SQLite storage, clock and backup instructions
+  below. Only one call may use a golfer. The database coordinates all
+  shared players, editors and maintenance. If someone is playing, manual
+  work is refused and automatic maintenance waits for an idle game.
+  During exclusive work callers can quit or wait up to 30 seconds.
+
+  B in --editor creates a verified manual snapshot in golf.snapshots.
+  R reviews shared snapshots. Restore replaces ALL shared player data
+  after confirmation, a safety copy and verification. It keeps the
+  maintenance stamp, rules and snapshot history. Daily copies rotate.
+  Keep local tests separate and back up local/ offline on each machine.
+  Snapshot storage consumes database space. Monitor capacity. Take a
+  separate, protected off-host backup with pg_dump -Fc. Test pg_restore
+  into a fresh database with matching roles before pointing doors at it.
+  Stop all nodes for recovery. Do not overwrite your only working copy.
+  To roll back, stop the doors and restore their prior service profiles.
+
+General setup and SQLite operation
+
+Use a private Sysop-only entry and a fresh, short node directory.
+Leave your existing game and its launch command intact. Extract the .tar.gz
+to its own directory. Use a trusted launcher and a new record per call.
+
+Keep all twelve files under courses/. A missing or changed course is
+skipped. Restore its original three files if a golfer cannot resume.
+[Courses] Disabled=OM,AC hides Oso Municipal and Angel City. To restore
+all courses, leave Disabled= empty. Avoid disabling courses in use.
+The door saves each stroke. Practice has no scorecard or prizes.
+
+Local check
+  ./bbsgolf32 --local
+  Use a UTF-8 terminal with a keyboard. Local saves stay separate.
+
+FreeBSD native socket door
+  ./bbsgolf32 --drop "/srv/bbs/node1/DOOR32.SYS"
+  ./bbsgolf32 --drop "/srv/bbs/node1/BBSDEV.DRP"
+  ./bbsgolf32 --drop "/srv/bbs/node1"
+
+Replace the example with the actual per-node file or directory supplied
+by your BBS. Use the BBS's native FreeBSD socket launch mode. The BBS
+must pass an open, inheritable connected socket into this process,
+wait for it and retain its own connection for the return. A copied file
+alone cannot do this. Do not run this as a DOS door or via DOSBox.
+
+DOOR32.SYS uses type 2 for Telnet, with a positive socket and baud rate.
+Use ANSI (line 10 set to 1) and CP437 at 80x25. The 11-line record
+supplies no screen dimensions or board name. The door assumes 80 columns.
+Use short ASCII paths, up to 59 bytes including the filename for
+non-BBSDEV records. Use names of at most 33 bytes in DOOR32.SYS.
+
+BBSDEV.DRP 1.0 supports an inherited socket. If the launcher sets
+BBSDEV_DRP to its record path, start ./bbsgolf32 with no arguments.
+An explicit --drop must agree with that path. Use IBM437 or UTF-8.
+BBSDEV can supply screen dimensions, board name and a UTC deadline.
+
+Directory lookup tries BBSDEV.DRP, DOOR32.SYS, DOOR.SYS, then a single
+DORINFOx.DEF. Prefer an explicit path to avoid stale files. Do not share
+node directories. The door prefers the caller alias if available.
+
+Local fixtures only
+  DOOR32 type 0 and BBSDEV local (line 19 Y) need a local console.
+  DOOR.SYS and DORINFOx.DEF accept local COM0 or COM0: records only.
+  Use disposable copies. OpenDoors may write back to DOOR.SYS on exit.
+  Local play uses Up and Down for aiming. These arrows no longer
+  add or subtract session time in local play.
+  Serial, FOSSIL, COM0:STDIO and BBSDEV stdio are outside FreeBSD v3.0b.
+
+Test one call, then two isolated nodes. Try PLAYER.txt and check that
+Q opens the clubhouse and B there returns to a usable BBS prompt.
+Test caller hangup and the BBS time
+limit on a test account. On failure check launch type, socket inheritance,
+ANSI support, file freshness, path length and the node directory.
+The host may impose a shorter limit. Do not send real drop files.
+
+Local commands (outside any BBS session)
+  ./bbsgolf32          P Play, M Editor, C Check, H Help, Q Quit
+  ./bbsgolf32 --check  Read-only installation report
+  ./bbsgolf32 --maint  Unattended daily maintenance
+  ./bbsgolf32 --editor Local Sysop tools, exclusive access
+  ./bbsgolf32 --help
+  ./bbsgolf32 --version
+
+Color mode
+  New players start in Classic 16. M switches this caller only.
+  The clubhouse shows the active mode in bright red.
+  XTerm 256 requires indexed ANSI foreground and background colors
+  (38 and 48 with parameter 5). An ANSI flag alone cannot guarantee
+  that support. If colors or text look wrong, press M again and R.
+  For local play use a UTF-8 terminal with ANSI color support.
+  Use 80x25 for the reference layout. The editor is left aligned.
+  The M preference is saved for each player.
+Optional Unicode art for private testing
+  The default keeps Unicode art and its U and F keys hidden and off.
+  An older INI works as-is. Only Yes enables the feature. To test,
+  edit bbsgolf32.ini beside the program before starting a new call.
+
+  [Display]
+  AllowUnicode=Yes
+
+  Use a dedicated test directory and a terminal already set to UTF-8
+  with 256 colors. The game cannot change a terminal's encoding.
+  Changing the connection profile may affect other BBS screens.
+  Leave this setting at No for ordinary CP437 calls.
+
+  U tries Unicode for this call. If the host reports CP437, answer
+  N unless the terminal already uses UTF-8 and the link passes those
+  bytes intact. Simple shapes come first. F toggles full detail.
+  Press F again if you see boxes. U or M restores saved colors.
+  Changing this setting does not change player names or saved rounds.
+
+Meter speed
+  bbsgolf32.ini beside the program applies to new sessions.
+  Under [Gameplay] set SwingSpeed=100 for the initial reference speed.
+  Allowed range is 50 to 150. Higher is faster. Try 75 if input feels
+  late. Use 100 for your first comparison. The generated INI uses 100.
+  At 100 the outward sweep to 109% takes about 2.5 seconds. The return
+  moves one column every 55 ms after a short pause. Timing is provisional.
+
+Player names
+  Use printable CP437 names up to 31 cells. BBSDEV names must be UTF-8
+  even on an IBM437 terminal. DOOR32 names use CP437 bytes. Invalid
+  handles are refused before login. Unmappable characters, including
+  emoji and combining marks, cannot stand in for a golfer. Use a
+  precomposed letter if CP437 supports it. With a stable account ID,
+  longer display names use the first 31 cells. Name-only sign-in
+  requires a handle that fits without clipping.
+
+Saving games with SQLite
+  Use one dedicated directory per board on local storage. Give all
+  nodes read/write access to data/ under the executable directory.
+  Never place SQLite on a network share. Use a consistent drop format.
+  BBSDEV line 5 and DOOR32 line 5 identify separate account namespaces.
+  Ensure stable unique IDs. Do not recycle them. A missing or zero ID
+  falls back to the public name if AllowNameFallback=Yes. Name-only
+  login is safe only with enforced unique, stable handles. Set No if
+  this cannot be guaranteed. Use AllowNameChoice=No to skip the first
+  DOOR32 name prompt. BBSDEV provides only the public name.
+  --local uses local/ with a separate name-based database.
+  Numeric .lock files and records.loc are normal. Leave them in place.
+  FreeBSD releases file locks on process exit. Use one FreeBSD account
+  for all nodes. Keep the program directory private and writable.
+  Stop all nodes before copying data/ or local/ for a backup. Preserve
+  the entire directory, including journal files. Never delete the
+  database or lock files as a way to clear a busy player.
+  Use a clean test folder for this beta. No DOS import.
+
+Storage and settings
+  For the first test extract into a fresh writable local directory.
+  Stop all golf nodes and make a complete backup before upgrading.
+  Copy data/, backups/ and your INI. Copy local/ only if used.
+  Point custom paths at separate copies. See README.txt.
+  Database version 4 adds round length. Older saves without a round
+  length stay at 18 holes. The first game session makes a golf-vN-*.bak
+  before upgrading each older database. The editor can also upgrade a
+  version 3 database with a safety snapshot before opening its records.
+  Keep these files private. Version 4 retains UTF-8 storage of printable
+  CP437 names. Keep all nodes on the same build. For rollback, use the
+  preserved older installation and its original data.
+  If conversion fails, leave the original and backup intact. Check the
+  data folder for free space and write access. Never edit user_version.
+
+  [Economy] controls virtual cash. Enabled=No disables new fees and
+  prizes. The starting amount applies to new players. Amounts are
+  whole dollars from 0 to 1000000. MinimumWager must be positive and
+  no greater than MaximumWager. Wagers=Yes enables an experimental
+  par-or-better stake. Leave it off for ordinary tests. Avoid changing
+  settings with a round open. Committed stakes still settle.
+  RoundFee and prizes in the INI are full-round amounts. For either
+  nine, halve RoundFee, each hole award and the full finish award
+  including bonuses. Drop fractions on each payment. DailyFee and
+  wager sizes are unchanged. Each round uses one start at first swing.
+  [Rankings] MultipleScores=Yes permits repeated qualifying cards.
+  The default is one best card per golfer, course and length. Cash
+  rankings cover all lengths.
+  [PlayLimits] MaxRoundsPerDay=0 and MaxMinutesPerDay=0 are unlimited.
+  Use 0 to 9999 starts and 0 to 1440 minutes. The local host clock
+  defines midnight. Use one machine and a consistent time zone.
+  Course time uses whole seconds. Meter time is charged after the
+  swing. A disconnect may lose unflushed seconds. ExemptLocalPlayers
+  applies to --local only. The BBS time limit still applies.
+
+Quick start
+  Extract in a dedicated, writable directory. The INI always lives
+  beside the executable. Edit it with a text editor. Lines beginning with ;
+  explain each setting. Normal startup generates a missing INI. Existing
+  files are left intact. If you use custom paths, restore your own INI
+  before starting the door. Old INIs can add the following sections.
+
+  [Maintenance]
+  AutoMaint=Yes
+
+  [Backups]
+  AutoBackup=Yes
+  BackupKeep=7
+  BackupPath=backups
+
+  Change DataPath under the existing [Database] heading to move the
+  board data. Use distinct dedicated directories. For example, use
+  DataPath=/srv/golf/data and BackupPath=/srv/golf/copies. Paths may also
+  be relative to the executable. Do not put quotes, ; or # in these values.
+  Stop all nodes and move the entire data folder before changing paths.
+  All nodes of one board must use one installation on one machine.
+
+  --check returns 0 for pass, 1 for warnings, 2 for errors. Check the
+  paths, course list and database. It does not create the INI, start a
+  call or repair files. Re-test a private BBS entry before opening play.
+
+Maintenance
+  AutoMaint=Yes runs work on the first board call of the day when no
+  one else is playing. A golfer still playing after midnight can finish
+  normally. Maintenance waits for the next entry into an empty game.
+  Game limits still use board midnight. --local does not trigger daily work.
+
+  To use a midnight job instead, set AutoMaint=No. Run as the BBS user.
+  Example for an installation in /srv/golf
+
+    /srv/golf/bbsgolf32 --maint
+
+  Exit code 3 means in use, retry
+  later. Code 2 means error. Code 0 means completed or already done.
+  No keys are required. Keep BBSDEV_DRP out of the event environment.
+  View logs/golf-YYYY-MM-DD.log for results. Logs rotate after 30 days.
+
+  The OS lock on maint.loc coordinates this installation. It is normal
+  for the file to remain. Never delete it to force entry. A caller
+  checks again every five seconds, may press Q to leave immediately,
+  and returns to the BBS after 30 seconds if still busy.
+
+Local editor
+  Start --editor outside the BBS in an 80x24 or larger FreeBSD console.
+  No golfer can be online. There is no idle timeout. Q out when done.
+  G selects board golfers. L selects separate local practice accounts.
+  B makes a verified manual backup. R opens Restore backup.
+  C reviews course standings. Choose
+  F for front nine, B for back nine or A for all 18. Select a course
+  or All courses and R to reset only that length, keeping scorecards.
+
+  Use arrows, Home/End and PgUp/PgDn. F searches by name or ID, Enter
+  clears the search. S changes sort order. Enter opens a golfer.
+  Last Played shows the latest saved round date, including unfinished
+  rounds. Never means no dated round is available. Look under Identity
+  and preferences for the full account ID. The editor and local menu
+  start at the upper left and clear the visible console on exit.
+  --check and --maint leave their results visible. Redirection works.
+  Profile search uses names seen on recent logins and saved display
+  names. BBSDEV supplies no separate real name. Keep data and logs private.
+
+  I  Set the name preference, re-prompt, or change saved colors.
+     Reassign only a verified BBS account within the same drop format.
+     Names refresh at the next login. Name-only keys cannot be reassigned.
+  F  Adjust virtual cash. N adds an optional note. S reviews the change.
+  S  See statistics. V selects completed cards.
+  C  Review a card. E corrects swings and penalties for one hole.
+     X excludes or reinstates its course ranking. D deletes the card.
+     Score corrections do not pay awards or reprice old rounds.
+  U  Inspect the saved map and scorecard. C checks the save. T restarts
+     the current hole. A abandons the round with a choice to refund
+     charged fees and stake. Today's start still counts.
+  L  Give extra starts or minutes or restore today's allowance. Credits
+     expire at midnight. Actual usage and the daily fee record remain.
+  R  Space selects reset items. Check the summary before typing RESET.
+     A round cleared here receives no refund. Use U for a refund.
+  D  Permanently delete the golfer, including saved and completed rounds.
+     Type DELETE only after checking the account. There is no recycle bin.
+
+  Check the proposed change before pressing Y. Enter defaults to No.
+  Some actions require the displayed word in capitals. Changes require
+  a safety backup. Stop if the backup fails. Review the daily log.
+  Correct the problem before retrying. Do not edit SQLite files by hand.
+
+Backups
+  Each successful set has a complete.txt marker, bbsgolf32.ini and a
+  verified standalone snapshot of each database present at that time.
+  Board saves use board.sqlite3. Local tests use local.sqlite3.
+  A missing database has no snapshot. The first automatic visit to a
+  brand new installation has no player data to back up yet.
+  Check backups/daily, backups/manual and backups/safety under the executable
+  or the corresponding folders in BackupPath. Skip incomplete sets.
+  Only verified daily sets rotate. Keep an eye on free space and retain
+  separate offline copies. Manual and safety sets do not expire.
+  AutoBackup=No disables daily snapshots only. Use the editor to take
+  a manual copy after setup. Back up the executable, courses and licenses separately.
+
+Restore backup in the editor
+  Stop all players and keep the door offline until you finish testing.
+  Run ./bbsgolf32 --editor and press R on the main editor menu.
+  Completed daily, manual and safety sets appear newest first. Each
+  board or local database has its own row. Check the date, time, type
+  and store. Use arrows, PgUp/PgDn or Home/End. Q goes back.
+  Press Enter to verify a copy. Use trusted v3.0b sets from
+  this installation with database version 3 or 4. Check the golfer count.
+  Restoring replaces ALL golfers, balances, rounds and scores in that
+  store with the selected snapshot. Later changes to that store are
+  lost. Your INI, logs, other store and maintenance date stay in place.
+  Press Enter at the save prompt to cancel. To proceed press Y, type
+  RESTORE in capitals and press Enter. The editor makes a verified
+  safety backup first. If it fails, the restore stops. The editor holds
+  exclusive access through the final database checks.
+  After success check the golfer list and a saved round. To undo a
+  restore select the matching pre-restore safety copy under R. A store
+  that was missing before restore has no earlier copy to bring back.
+  Close the editor, run --check and test a private call before opening.
+  If the current data is damaged or a check fails, stay offline, keep
+  the original files and use the procedure below.
+
+Offline restore and rollback (FreeBSD SQLite)
+  1. Disable the BBS door entry and the scheduled event. Stop all golf
+     sessions and close the editor. Preserve the full installation,
+     custom paths, logs and INI. Do not mix database and journal files.
+  2. Pick a known good v3.0b set. Check complete.txt and the
+     date. For board play use board.sqlite3. For the local test game use
+     local.sqlite3 and substitute local for data in the following steps.
+  3. Rename the existing data directory to a unique unused name, for
+     example data-before-restore. Keep all its files. Create a new empty
+     data directory. Use the actual DataPath if customized.
+  4. Copy the selected board.sqlite3 into the empty data directory as
+     golf.sqlite3. Keep the current INI unless you intentionally need
+     the saved settings. Review paths before bringing back any old INI.
+  5. Run ./bbsgolf32 --check. Confirm the board database passed and
+     the expected data is present in --editor. Close the editor. Test
+     one private call before enabling the door and the event.
+  6. If the check fails or records are wrong, stay offline. Move the
+     newly restored directory aside, rename the preserved directory
+     back and restore the previous INI if changed. Check again before
+     reopening. Keep the original backup untouched.
+
+  Restoring a snapshot rolls progress back to its date. Use the same
+  build and courses. Use both snapshots only if both stores need recovery.

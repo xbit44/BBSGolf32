@@ -1,0 +1,23 @@
+BBS Golf v3.0b | Linux build and relink
+
+Run from a clean source folder outside any live installation.
+
+To rebuild from source, use a fresh copy, CMake 3.23 or later, Ninja,
+Python 3 and a C++20 compiler. The test used Pop!_OS 22.04 with GCC 11.4
+and CMake 3.31.8. The package includes SQLite 3.53.4 in sqlite/.
+OpenDoors is the unmodified development revision
+01809ceea9f815008b13fc39169aaec53048ad2c in od-source.zip.
+
+  python3 -m zipfile -e od-source.zip vendor
+  cmake -G Ninja -S vendor/OpenDoors-* -B odb -DCMAKE_INSTALL_PREFIX="$PWD/od" -DOPENDOORS_BUILD_EXAMPLES=OFF -DOPENDOORS_BUILD_SHARED=OFF -DOPENDOORS_BUILD_LOCAL_DISPLAY=OFF -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+  cmake --build odb
+  cmake --install odb
+  cmake -G Ninja -S . -B app -DCMAKE_PREFIX_PATH="$PWD/od" -DCMAKE_BUILD_TYPE=Release
+  cmake --build app
+  ./app/bbsgolf32 --check
+
+To replace OpenDoors, rebuild its static library with the desired
+changes and relink with the replacement. Retain the license files.
+Use the release tarball for the packaged guides and course layout.
+
+Use the guides for this platform. libpq loads at run time only for PostgreSQL.

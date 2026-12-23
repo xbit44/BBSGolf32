@@ -1,0 +1,11 @@
+/app/
+/vendor/
+/odb/
+/build/
+/sdk/
+/libbuild/
+/upstream/
+/od/
+__pycache__/
+*.sqlite3*
+*.tiles

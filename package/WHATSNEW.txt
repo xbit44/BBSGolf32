@@ -1,0 +1,16 @@
+BBS Golf v3.0b   |   Public beta   |   Dec 22, 2026
+
+Play four classic courses as a native Windows, Linux or FreeBSD door.
+Choose the front nine, back nine or 18 holes. Each stroke saves
+automatically. Practice putting or try different winds on the tee.
+Switch between Classic 16 and XTerm 256 with M in the clubhouse.
+Optional Unicode art requires a UTF-8 session and Sysop setup.
+Use --check to verify the install and --editor to manage golfers,
+create backups and restore snapshots.
+
+Optional PostgreSQL board shared by Windows, Linux and FreeBSD doors.
+Use a stable BBS ID and matching BoardID to resume on another host.
+One game clock, per-golfer locks, shared standings and board snapshots.
+Install libpq separately for shared play. See SYSOP.txt before setup.
+Existing SQLite boards and --local need no PostgreSQL runtime.
+No automatic import or merging of old boards.
