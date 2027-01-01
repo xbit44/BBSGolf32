@@ -1,4 +1,9 @@
-BBS Golf v3.0b   |   Sysop guide
+BBS Golf v3.1  |  Win32 x86  |  Sysop guide
+
+Read README.txt for setup and upgrades. For optional A-Net on a
+single SQLite installation, see NETWORK.txt. Use the same OS account
+for the game and sync. Keep registration files and data private.
+See PLAYER.txt for the clubhouse and Network Golf light bars.
 
 Shared board on PostgreSQL (optional)
   Use SQLite for one machine. Leave the supplied INI alone for that.
@@ -97,6 +102,7 @@ Local check
   Type a test name when prompted. Use a real console with a keyboard.
 
 Windows native socket door
+  BBSGOLF32.exe --drop "C:\Node1\DOORDROP.INI"
   BBSGOLF32.exe --drop "C:\Node1\DOOR32.SYS"
   BBSGOLF32.exe --drop "C:\Node1\BBSDEV.DRP"
   BBSGOLF32.exe --drop "C:\Node1"
@@ -110,15 +116,38 @@ alone cannot do this. Do not run this as a DOS door or via DOSBox.
 DOOR32.SYS uses type 2 for Telnet, with a positive socket and baud rate.
 Use ANSI (line 10 set to 1) and CP437 at 80x25. The 11-line record
 supplies no screen dimensions or board name. The door assumes 80 columns.
-Use short ASCII paths, up to 59 bytes including the filename for
-non-BBSDEV records. Use names of at most 33 bytes in DOOR32.SYS.
+Use ASCII paths. For DOOR32.SYS and legacy DOS records, keep the path
+within 59 bytes including the filename. DOOR32 names allow 33 bytes.
+
+DOORDROP.INI 1.0
+  Spitfire-X example for the Command Line field
+  BBSGOLF32.exe --drop "%D\DOORDROP.INI"
+
+  Select Native program, Socket, DOORDROP.INI and Node Directory.
+  Leave text encoding at CP437 for the first test. Leave command shell
+  and Binary I/O off. The %D code is specific to Spitfire-X.
+  If your host supplies DOORDROP_INI, BBSGOLF32.exe alone also works.
+  An explicit path must match it. Set only one launcher variable.
+  Use a connected socket and ANSI at 80x24 or larger. CP437 and UTF-8
+  are supported independently for file text and connection text.
+  TIME_LEFT is in seconds. Zero time refuses entry. An absent limit
+  leaves the BBS in charge. A local console uses separate local play.
+  Golf reads the record in memory and leaves the file unchanged.
+
+  Spitfire-X uses USER_KEY to find the same BBSDEV.DRP golfer.
+  Synchronet uses a positive USER_NUMBER to find the DOOR32.SYS golfer.
+  Avoid recycling user numbers. Other hosts use USER_KEY separately.
+  Switching from another combination can start a separate golfer.
+  Verify a saved round and alias before opening the door to callers.
+  If needed, restore the previous EXE, drop type and matching command.
 
 BBSDEV.DRP 1.0 supports an inherited socket. If the launcher sets
 BBSDEV_DRP to its record path, start BBSGOLF32.exe with no arguments.
 An explicit --drop must agree with that path. Use IBM437 or UTF-8.
 BBSDEV can supply screen dimensions, board name and a UTC deadline.
 
-Directory lookup tries BBSDEV.DRP, DOOR32.SYS, DOOR.SYS, then a single
+Without a launcher variable, directory lookup tries BBSDEV.DRP,
+DOOR32.SYS, DOORDROP.INI, DOOR.SYS, then a single
 DORINFOx.DEF. Prefer an explicit path to avoid stale files. Do not share
 node directories. The door prefers the caller alias if available.
 
@@ -128,7 +157,7 @@ Local fixtures only
   Use disposable copies. OpenDoors may write back to DOOR.SYS on exit.
   Local play uses Up and Down for aiming. These arrows no longer
   add or subtract session time in local play.
-  Serial, FOSSIL, COM0:STDIO and BBSDEV stdio are outside Windows v3.0b.
+  Serial, FOSSIL, COM0:STDIO and BBSDEV stdio are outside Windows v3.1.
 
 Test one call, then two isolated nodes. Try PLAYER.txt and check that
 Q opens the clubhouse and B there returns to a usable BBS prompt.
@@ -145,34 +174,139 @@ Local commands (outside any BBS session)
   BBSGOLF32.exe --help
   BBSGOLF32.exe --version
 
-Color mode
-  New players start in Classic 16. M switches this caller only.
-  The clubhouse shows the active mode in bright red.
-  XTerm 256 requires indexed ANSI foreground and background colors
-  (38 and 48 with parameter 5). An ANSI flag alone cannot guarantee
-  that support. If colors or text look wrong, press M again and R.
-  Local Windows play requires a console with virtual terminal output
-  for XTerm 256. Older consoles can show Classic 16 only or map
-  colors to nearby shades. Try Windows Terminal for full color.
-  The M preference is saved for each player.
-Optional Unicode art for private testing
-  The default keeps Unicode art and its U and F keys hidden and off.
-  An older INI works as-is. Only Yes enables the feature. To test,
-  edit BBSGOLF32.ini beside the program before starting a new call.
+Display and Sound Options
+  M in the clubhouse previews hole 12 at Grand Rapids. If Grand Rapids
+  is disabled or unavailable, the first enabled course provides hole 12.
+  Up and Down move the pointer. Left and Right change the selected
+  option. Number keys move the pointer and act immediately. The
+  instructions follow the pointer. Menu text stays in Classic 16.
+
+  Enter changes the highlighted setting and keeps the panel open.
+  1 cycles colors. 2 toggles Unicode. 3 toggles effects and 4 toggles
+  clubhouse music. On a sound row, Left and Right adjust volume by 10%.
+  Zero is OFF. The number key restores the last audible level. O turns
+  off both available channels. T opens the scrolling effects list.
+  Enter or Space plays a sample even with effects OFF. T or Esc closes
+  the list and keeps pending changes. S saves and exits from either
+  screen. Esc in options or Q in either screen cancels the edits.
+  Between shots M cycles and saves immediately. Use R for a redraw.
+
+  Auto is the default for new golfers. Existing Classic 16 and XTerm 256
+  settings stay in place. Each remote visit has a single detection pass
+  with a one-second limit. The door asks for device attributes and, when
+  available, CTerm features or a terminal identifier and secondary
+  attributes. Only recognized names are shown. Unknown is normal if
+  the BBS or terminal does not answer or no name can be identified.
+  Detection is an estimate. It cannot check how the screen really looks.
+
+  Auto first checks for APC (HD) on a remote SyncTERM call. It
+  requires CTerm 1.329 or newer, pixel operations, extended colors,
+  an 8 by 16 cell report or a standard 640 by 384 or 400 raster,
+  and a working per-BBS APC cache. Use a named dialing entry. The
+  cache query can fail with a direct address. A missing feature skips
+  APC (HD). The local Windows console stays in text modes.
+
+  All four courses support APC (HD) for all 72 holes. This includes
+  front nine, back nine, 18 holes, resumed rounds and putts. The two
+  original practice tees and greens also use graphics. T, X, 3 opens
+  Grand Rapids 12 for full hole practice. Enter plays the next lie.
+  G switches between a fresh tee and putt. The clubhouse and options
+  preview are graphical. Lists, help and scorecards remain text.
+  If pictures fail to appear, press M for another color mode.
+
+  Allow long APC strings, terminal replies and binary-safe transport.
+  Golf caches artwork under bg4_ names. It checks the listed file
+  checksum before use. Allow about 1.3 MB on the wire for the first
+  clubhouse, hole and instruments combined. Each new layout or putting
+  zoom may need another 0.5 MB. Golf checks one picture at a time and
+  reuses identical pictures across holes and visits on that BBS.
+  A failed upload check uses TrueColor for the visit. The artwork
+  is compiled in. From RC10, replace only BBSGOLF32.exe
+  after backup and shutdown. Keep the INI and audio in place.
+
+  Without APC (HD), Auto uses TrueColor for known RGB clients such as
+  SyncTERM reporting its extended palette. Other modern replies can
+  select XTerm 256. No usable color information selects Classic 16.
+  The caller can still choose a richer mode. A yellow (untested here)
+  warns that the choice exceeds detected support. A saved manual choice
+  stays selected on other calls. To recover, press M in the clubhouse,
+  choose Classic 16 and press S.
+
+  TrueColor uses ANSI 38 and 48 with parameter 2. XTerm 256 uses
+  parameter 5. Both work with CP437. The BBS must pass those sequences
+  unchanged. On a local Windows console the door uses the available
+  console features. Older consoles may be limited to Classic 16.
+
+Unicode course art
+  The supplied INI permits preview on UTF-8 calls. Unicode art
+  always starts off. In BBSGOLF32.ini the setting is
 
   [Display]
   AllowUnicode=Yes
 
-  Use a dedicated test directory and a terminal already set to UTF-8
-  with 256 colors. The game cannot change a terminal's encoding.
-  Changing the connection profile may affect other BBS screens.
-  Leave this setting at No for ordinary CP437 calls.
+  No disables Unicode. An older INI with No remains in effect. A CP437
+  caller sees Requires UTF-8 and cannot enable Unicode. For remote
+  Unicode use BBSDEV.DRP or DOORDROP.INI with a UTF-8 connection. DOOR32.SYS
+  callers use CP437. For local tests use a UTF-8 Windows console with
+  virtual terminal support.
 
-  U tries Unicode for this call. If the host reports CP437, answer
-  N unless the terminal already uses UTF-8 and the link passes those
-  bytes intact. Simple shapes come first. F toggles full detail.
-  Press F again if you see boxes. U or M restores saved colors.
-  Changing this setting does not change player names or saved rounds.
+  2 or U previews Unicode in options. F switches Simple and Full.
+  S applies those choices to the current visit only. Use Simple or
+  turn Unicode off if the font shows boxes or columns shift. Character
+  art does not change the player's name, color mode or saved round.
+
+Sound and files
+  Leave the audio folder next to BBSGOLF32.exe. A missing folder
+  allows silent play. The two optional permissions default to Yes.
+  Add the following section once if it is missing in an older INI.
+
+  [Sound]
+  AllowMusic=Yes
+  AllowEffects=Yes
+
+  No disables that channel for all new sessions. It shows Disabled
+  by Sysop and leaves each golfer's choice alone. Yes permits audio.
+  In the clubhouse press M, then 3 for effects or 4 for music.
+  The choices and levels share the golfer's existing preferences
+  field. All four old color values work. No schema conversion is
+  needed from v3.1 RC10. Keep older builds on their own data copies.
+
+  Local play uses Windows wave output. Select a working playback
+  device in Windows. Remote play sends audio to the caller only.
+  A compatible SyncTERM must allow APC audio, decode WAV files and
+  have working sound output. The probe checks for libsndfile during
+  the existing one-second terminal check. An answer identifies the
+  decoder. It cannot confirm the caller's speaker or volume setting.
+  A missing or negative answer leaves remote audio gray and silent.
+  Test a connection with M, T and Enter. Try a local game too.
+  See README.txt for upgrades and custom audio files.
+
+  Audio uses the terminal's BBS cache. Keep APC control strings and
+  replies intact in both directions. Golf uses channels 8 through 12
+  and slots 228 through 232. It flushes used channels on normal exit.
+  Reconnect or reset terminal audio if a killed session leaves a cue
+  playing. Cached files start with bg31_. Music is sent in sections
+  of up to two seconds. A return from the course can send a partial
+  section to resume near the pause point. Slow links may cause gaps.
+  Play is still available without sound.
+
+  Put extra .wav tracks in audio/music. Use simple printable ASCII
+  filenames up to 48 characters before .wav. A title comes from the
+  filename. Golf shuffles up to 64 tracks per visit. With one track
+  it loops. With several, N advances and the list plays in order
+  after the shuffle. Replace files in audio/effects using the
+  original names. Leave their .wav extensions in place.
+
+  Use ordinary WAV files, not shortcuts. Use 8- or 16-bit PCM or
+  8-bit mu-law, mono or stereo, 8000 to 48000 Hz. Music can run
+  from 1 to 300 seconds, up to 64 MiB per file. Effects can run from
+  0.01 to 2 seconds, up to 512 KiB each. For best results use mono
+  16000 Hz. Unsupported files may be skipped. Back up your custom
+  audio before replacing the audio directory. Changes apply to new
+  sessions. Keep a copy of the original audio for troubleshooting.
+
+  The terminal protocol reference is
+  https://syncterm.bbsdev.net/cterm.html
 
 Meter speed
   BBSGOLF32.ini beside the program applies to new sessions.
@@ -200,16 +334,16 @@ Saving games with SQLite
   falls back to the public name if AllowNameFallback=Yes. Name-only
   login is safe only with enforced unique, stable handles. Set No if
   this cannot be guaranteed. Use AllowNameChoice=No to skip the first
-  DOOR32 name prompt. BBSDEV provides only the public name.
+  DOOR32 or Synchronet DOORDROP.INI name prompt. BBSDEV provides only the public name.
   --local uses local/ with a separate name-based database.
   Numeric .lock files are normal. Windows releases the handle on exit.
   Stop all nodes before copying data/ or local/ for a backup. Preserve
   the entire directory, including journal files. Never delete the
   database or lock files as a way to clear a busy player.
-  Use a clean test folder for this beta. No DOS import.
+  Use a dedicated folder. There is no DOS import.
 
 Settings
-  For the first test extract into a fresh writable local directory.
+  For a new game extract into a fresh writable local directory.
   Stop all golf nodes and make a complete backup before upgrading.
   Copy data/, backups/ and your INI. Copy local/ only if used.
   Point custom paths at separate copies. See README.txt.
@@ -284,7 +418,7 @@ Maintenance
 
   Supply your own busy and failed labels. Code 3 means in use, retry
   later. Code 2 means error. Code 0 means completed or already done.
-  No keys are required. Keep BBSDEV_DRP out of the event environment.
+  No keys are required. Keep BBSDEV_DRP and DOORDROP_INI out of scheduled tasks.
   View logs\golf-YYYY-MM-DD.log for results. Logs rotate after 30 days.
 
   The OS lock on maint.loc coordinates this installation. It is normal
@@ -345,7 +479,7 @@ Backups
   Only verified daily sets rotate. Keep an eye on free space and retain
   separate offline copies. Manual and safety sets do not expire.
   AutoBackup=No disables daily snapshots only. Use the editor to take
-  a manual copy after setup. Back up EXE, courses and licenses separately.
+  a manual copy after setup. Back up EXE, audio, courses and licenses separately.
 
 Restore backup in the editor
   Stop all players and keep the door offline until you finish testing.
@@ -353,8 +487,9 @@ Restore backup in the editor
   Completed daily, manual and safety sets appear newest first. Each
   board or local database has its own row. Check the date, time, type
   and store. Use arrows, PgUp/PgDn or Home/End. Q goes back.
-  Press Enter to verify a copy. Use trusted v3.0b sets from
-  this installation with database version 3 or 4. Check the golfer count.
+  Press Enter to verify a copy. Use trusted backups from this installation
+  with database version 3 or 4. v3.1 and v3.1 RC1 to RC10 are recognized,
+  along with v3.1b and v3.0b. Check the golfer count.
   Restoring replaces ALL golfers, balances, rounds and scores in that
   store with the selected snapshot. Later changes to that store are
   lost. Your INI, logs, other store and maintenance date stay in place.
@@ -373,7 +508,7 @@ Offline restore and rollback (Windows SQLite)
   1. Disable the BBS door entry and the scheduled event. Stop all golf
      sessions and close the editor. Preserve the full installation,
      custom paths, logs and INI. Do not mix database and journal files.
-  2. Pick a known good v3.0b set. Check complete.txt and the
+  2. Pick a known good backup set. Check complete.txt and the
      date. For board play use board.sqlite3. For the local test game use
      local.sqlite3 and substitute local for data in the following steps.
   3. Rename the existing data directory to a unique unused name, for
@@ -392,3 +527,19 @@ Offline restore and rollback (Windows SQLite)
 
   Restoring a snapshot rolls progress back to its date. Use the same
   build and courses. Use both snapshots only if both stores need recovery.
+
+SYNCHRONET
+For a new door, extract the full ZIP to a dedicated directory such
+as xtrn/bbsgolf32 under your Synchronet installation. Run the game
+checks first. From Synchronet's exec directory run
+
+   jsexec install-xtrn.js ../xtrn/bbsgolf32
+
+On Unix use ./jsexec if the current directory is outside PATH.
+Adjust the folder if needed. Select your games section and review
+the entry before opening it to callers. The included install-xtrn.ini
+sets up BBSGOLF as a native multiuser socket door in the node directory.
+It uses doordrop.ini if XTRN_DOORDROP is available, otherwise door32.sys.
+Keep the lowercase option and allow the door to inherit the socket.
+Keep the existing entry when upgrading. The installer does not enable
+A-Net or change Golf preferences. See NETWORK.txt for optional setup.

@@ -1,48 +1,71 @@
-BBS Golf v3.0b   |   Windows x86   |   Public beta
-Dec 22, 2026
+BBS Golf v3.1  |  Win32 x86  |  January 1, 2027
 
-1. Extract the entire ZIP to a dedicated directory such as
-   C:\Doors\Golf. Keep the courses and licenses directories.
-   Copying just the EXE will not work. Keep older games separate.
+One 32-bit EXE supports Windows 7 SP1, Windows 10 and Windows 11.
+Use an updated system with TLS 1.2 and current trusted roots for A-Net.
 
-2. Use a Windows console. Run
+FRESH INSTALL
+1. Extract the entire ZIP into a new, dedicated game folder. Keep the
+   courses, audio and licenses folders intact. Run these commands from
+   the game folder. Substitute your own path.
 
-   cd C:\Doors\Golf
-   .\BBSGOLF32.exe --check
-   .\BBSGOLF32.exe --local
+   cd /d C:\Doors\Golf31
+   BBSGOLF32.exe --version
+   BBSGOLF32.exe --check
+   BBSGOLF32.exe --local
 
-   Start BBSGOLF32.exe alone for the local menu. M opens the editor,
-   C checks the install, P plays locally and H lists commands.
+2. Enter a test name if prompted. Use the arrow keys to move the
+   clubhouse highlight. Enter selects. Try T for practice, Q to return,
+   M for display and sound, and B to exit. Letter shortcuts still work.
+   Local play keeps separate data and stays offline.
 
-   For a private BBS entry use the launch examples in SYSOP.txt.
+3. Set up the door as a native socket program with a fresh drop file.
+   Use the actual filename for the caller's node. For example
 
-3. Enter your name when prompted. G selects a course. Use T
-   for practice. Enter starts all 18 holes by default. For a short
-   round press L, then F for front nine or B for back nine. Press
-   Enter to start. Use A in the length menu to select all 18.
-   Aim with the arrows. Press Enter to ready the shot.
-   Tap Space to start, tap to set power and tap as cyan reaches white.
-   Putts use just the first two taps. Press Enter after the result.
+   BBSGOLF32.exe --drop "C:\Node1\DOORDROP.INI"
 
-4. Press S for your scorecard. Q opens the clubhouse. Press Enter
-   to resume on any call. B in the clubhouse exits the game.
-   Leaving or losing carrier keeps the last committed stroke.
-   Check At 100% on the green. A 2-foot putt takes about 25% power.
+   See SYSOP.txt for DOOR32.SYS, BBSDEV.DRP, socket inheritance and
+   limits. Try a named SyncTERM connection at 80x25 or 80x24. Auto
+   chooses APC (HD) on compatible terminals. Sound starts off.
 
-5. Classic 16 is the default. Press M for XTerm 256 on a compatible
-   terminal. Press M again to return to Classic 16.
+NETWORK GOLF
+The default is offline. Read NETWORK.txt before enabling it on a BBS.
+It shares aliases and new qualifying scores with A-Net. Use an existing
+A-Net registration for the same BBS. Existing course records stay local.
+Press N in the clubhouse, then D for the daily hole. H shows the rules.
+A saved daily round resumes until midnight UTC. Check T for standings.
 
-   Unicode art is off by default. The setting is optional. Leave it
-   off for regular BBS calls. See SYSOP.txt for private UTF-8 tests.
+SYNCHRONET
+For a new door, extract the full ZIP to a dedicated directory such
+as xtrn/bbsgolf32 under your Synchronet installation. Run the game
+checks first. From Synchronet's exec directory run
 
+   jsexec install-xtrn.js ../xtrn/bbsgolf32
 
-SQLite is built in and remains the default. For a shared PostgreSQL
-game, read the first section of SYSOP.txt. The optional database client
-is a separate dependency. --local always tests an isolated SQLite game.
+On Unix use ./jsexec if the current directory is outside PATH.
+Adjust the folder if needed. Select your games section and review
+the entry before opening it to callers. The included install-xtrn.ini
+sets up BBSGOLF as a native multiuser socket door in the node directory.
+It uses doordrop.ini if XTRN_DOORDROP is available, otherwise door32.sys.
+Keep the lowercase option and allow the door to inherit the socket.
+Keep the existing entry when upgrading. The installer does not enable
+A-Net or change Golf preferences. See NETWORK.txt for optional setup.
 
-For an SQLite upgrade stop all nodes, keep the old directory intact
-and copy data/ and local/ (if present) to the new game. Review your
-custom INI settings before launch. Never share SQLite across machines.
-Report problems at https://github.com/xbit44/BBSGolf32/issues
-Include your OS, BBS, terminal and steps to reproduce the issue.
-Keep caller information, drop files and passwords out of reports.
+UPGRADE
+Stop all Golf nodes and sync workers. Back up the whole game folder
+and external data and backup paths. Extract the new ZIP separately.
+From v3.1 RC10, replace only BBSGOLF32.exe in the game folder.
+From v3.0b or another older build, copy BBSGOLF32.exe and the
+complete audio folder. Back up any customized audio first.
+Keep your BBSGOLF32.ini, courses, saves and registration.
+Refresh the text guides. Add [Network] once if desired as described
+in NETWORK.txt. Use the same version on every node.
+Run --check before opening the door. To roll back, restore the full
+backup.
+
+Please report the OS, BBS, terminal, screen size, color mode and steps
+to reproduce a problem. Keep secrets, drop files and player data private.
+Share the original ZIP only. Never send an installed game folder.
+
+PLAYER.txt covers controls. LICENSE.txt includes the credits. The
+relink directory contains OpenDoors source and relinking material.
+The game does not load these files during play.

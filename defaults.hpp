@@ -1,6 +1,6 @@
 #pragma once
 // Same contents as package/BBSGOLF32.ini, also available after accidental removal.
-inline constexpr char defaultsIni[]=R"ini(; BBS Golf v3.0b  |  Public beta  |  SQLite
+inline constexpr char defaultsIni[]=R"ini(; BBS Golf v3.1  |  SQLite
 ; Values shown are the defaults. Save this file next to the program.
 ; Stop all golf sessions before changing storage or maintenance settings.
 [Maintenance]
@@ -30,8 +30,13 @@ DataPath=data
 SwingSpeed=100
 
 [Display]
-; Yes offers Unicode art on existing UTF-8 calls. No hides U and F.
-AllowUnicode=No
+; Offer Unicode (2 or U) and detail (F) on UTF-8 calls only. Art starts off.
+AllowUnicode=Yes
+
+[Sound]
+; Permission only. New players start with both off.
+AllowMusic=Yes
+AllowEffects=Yes
 
 [Players]
 ; Yes offers a display name choice where available. No uses the handle for new players.
@@ -93,4 +98,13 @@ TimeZone=Local
 ResetTime=00:00
 ; Yes exempts --local from game limits. No applies them.
 ExemptLocalPlayers=Yes
+
+[Network]
+; Optional A-Net scores. Set BBSName and enable only after reading NETWORK.txt.
+; Leave BBSName blank to stay offline. Enabling networking shares new scores.
+; Use 1 to 20 printable ASCII characters. Avoid # and semicolons.
+Enabled=No
+BBSName=
+Hub=https://scores.a-net.online
+SignatureHeader=X-A-Net-Signature
 )ini";

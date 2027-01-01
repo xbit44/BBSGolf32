@@ -46,7 +46,7 @@ class Screen:
  def snapshot(self):return tuple(tuple((32,7,0) if c==32 and b in (0,16) else (c,f,b) for c,f,b in row) for row in self.grid)
  def is256(self):return any(f>=16 or b>=16 for row in self.snapshot() for _,f,b in row)
  def check(self,flag):assert self.is256()==flag,[(x,y,c,f,b)for y,row in enumerate(self.snapshot()) for x,(c,f,b)in enumerate(row) if f>=16 or b>=16][:8]
-def check_home(a,rich):
+def check_home(a,rich,auto=True):
  a.check(rich)
  hot,label,on,off=(213,70,203,244) if rich else (13,2,12,8)
  def check(y,x,text,ink):
@@ -55,11 +55,10 @@ def check_home(a,rich):
    if ch!=32:assert f==ink and b in (0,16),(text,ink,ch,f,b)
  for y,x,key,text in [(10,5,'G','Golf course'),(11,5,'D','Distances'),(12,5,'T','Practice'),
    (13,5,'C','Course top ten'),(14,5,'R','Rankings'),(10,26,'Y','Your status'),(11,26,'P','Prizes'),
-   (12,26,'I','Instructions'),(16,5,'M','Color mode'),(17,5,'B','Back to BBS')]:
+   (12,26,'I','Instructions'),(16,5,'M','Display and Sound Options'),(17,5,'B','Back to BBS')]:
   check(y,x,key,hot)
   check(y,x+3,text,label)
- check(16,21,'Classic 16',off if rich else on)
- check(16,33,'XTerm 256',on if rich else off)
+ check(16,34,'XTerm 256' if rich else 'Auto (Classic 16)' if auto else 'Classic 16',on)
  if version>=21:assert 'Unicode' not in a.line(17)+a.line(22)
  assert not a.line(15)[5:41].strip()
 version=int(sys.argv[2]) if len(sys.argv)>2 else 21
@@ -72,7 +71,8 @@ for h in (25,24):
   first=a.frame(clear=True);a.check(False)
   if version>=18:check_home(a,False)
   if h==25:save('club%d-16'%version,first)
-  next_screen=a.frame(b'm');a.check(True)
+  a.frame(b'm',clear=True);a.frame(b'\r');a.frame(b'\x1b[C')
+  next_screen=a.frame(b'S',clear=True);a.check(True)
   if version>=18:check_home(a,True)
   if h==25:save('club%d-256'%version,next_screen)
   s.sendall(b'b');expect_exit(p)
@@ -80,7 +80,8 @@ for h in (25,24):
   a=Screen(s,80,h)
   a.frame(clear=True);a.check(True)
   if version>=18:check_home(a,True)
-  a.frame(b'M');a.check(False)
-  if version>=18:check_home(a,False)
+  a.frame(b'M',clear=True);a.frame(b'\x1b[D')
+  a.frame(b's',clear=True);a.check(False)
+  if version>=18:check_home(a,False,False)
   s.sendall(b'b');expect_exit(p)
- print('PASS 80x%d clubhouse, both modes, M without clear and saved selection on reentry'%h)
+ print('PASS 80x%d clubhouse, Classic, XTerm, Auto, M preview without clear and saved selection on reentry'%h)

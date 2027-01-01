@@ -1,0 +1,156 @@
+BBS Golf v3.1  |  Win32 x86  |  Optional A-Net setup
+
+The default is offline. Enable only for a board you administer.
+Use the official hub only for real play. Share no registration files.
+
+Each Sysop starts with this clean ZIP. Do not pass along an installed
+folder or a registration. Use your own registered BBS name.
+The door talks to the live A-Net hub over outbound HTTPS on port 443.
+No inbound ports, DNS changes, Python or local score server are needed.
+
+1. Extract the whole ZIP to a new dedicated folder such as
+   C:\Doors\Golf31. Keep the supplied folders. Use a private door
+   entry and a separate local SQLite data directory for each BBS.
+
+   For an existing installation, stop Golf, back it up and see UPGRADE
+   in README.txt. Keep the rest of your INI. Append [Network] once
+   if missing. Keep private hub keys, scores and saves separate.
+   Never copy them into the anet folder.
+
+2. From the Golf folder, under the same Windows account that runs
+   the door, check your system clock and run these commands.
+
+   BBSGOLF32.exe --check
+   BBSGOLF32.exe --check-hub
+
+   Look for HTTP 200 and today's UTC date. Zero entries is fine.
+   --check-hub reads the public Daily board. It works with networking
+   off and never enrolls the BBS or sends scores. If you see a TLS
+   error, check the clock, certificate trust and TLS 1.2 support.
+
+3. Keep callers out until step 4 is complete. Edit BBSGOLF32.ini.
+   Use your own BBS name in place of Your BBS Name.
+
+   [Network]
+   Enabled=Yes
+   BBSName=Your BBS Name
+   Hub=https://scores.a-net.online
+   SignatureHeader=X-A-Net-Signature
+
+   The ZIP ships with Enabled=No and a blank BBSName. Either setting
+   keeps the feature unavailable. Use 1 to 20 printable ASCII characters
+   for the name. Avoid # and semicolons. Case alone cannot make a name
+   unique. Keep Engine=SQLite. Do not put any secret in the INI.
+
+4. Choose ONE path. Use the BBS's existing registration if it has one.
+
+   ALREADY REGISTERED WITH A-NET
+   Set BBSName exactly as registered, including capitalization.
+   Find this BBS's own sync.json from another A-Net door. Pass its
+   full path, including quotes, as in this example.
+
+   BBSGOLF32.exe --import-net "C:\Doors\OtherDoor\hub\sync.json"
+
+   The file must contain bbs and secret at the top level. Golf reads
+   it once and signs a request to enable bbs-golf. Golf leaves the
+   original alone. Never paste a secret on the command line or send
+   it to anyone else. Run --sync on subsequent visits.
+
+   NEW TO A-NET
+   Pick a unique name and run
+
+   BBSGOLF32.exe --sync
+
+   This registers the BBS and stores its key. A name taken message
+   means you need the exact matching registration above, or a new
+   name for a different BBS. If a key is lost, ask StingRay for help.
+   A changed INI name cannot rename an existing registration. Golf
+   keeps the registered name and logs the difference.
+
+   Both commands also refresh standings and send eligible new scores
+   already queued by this installation. Registration and sync never
+   scan old rounds for upload. A new 18-hole score must beat the best
+   eligible local result on its course, including older records. A tie
+   or worse stays local. A round resumed and finished after setup counts
+   as a new finish. A fresh board starts with no records to beat.
+
+5. Point a private test door at this folder. Keep the normal launch
+   command for your BBS. Use DOORDROP.INI, BBSDEV.DRP or DOOR32.SYS
+   with a stable ID and public alias. DOOR32 requires a nonzero user
+   number. See SYSOP.txt before changing formats.
+   Only remote socket sessions can play the Daily or post scores.
+   --local and console drop files stay offline.
+   PostgreSQL and name-only sessions support regular play only.
+
+6. Press N in the clubhouse. Check the BBS name, course, time and
+   last sync. Press T for standings and R to refresh. Play only
+   with a real account. Completing the Daily posts a live score.
+
+CALLER CHECKLIST
+
+Press N in the clubhouse. D plays or resumes today's free hole.
+Drop the connection after a shot. Call back and resume with N, D.
+If regular Golf offers to resume first, press Q to visit the clubhouse.
+Your regular save, money and wagers stay separate.
+
+One attempt per caller account per BBS per UTC day. The first stroke
+uses the attempt. Every stroke saves before its animation. The normal
+10-stroke cap applies. There are no prizes, fees or wagers. The Daily
+bypasses the round count limit. Minutes, BBS time and idle limits
+still apply. Only regular play uses your usual swing speed.
+
+All boards use the UTC date to pick the hole and wind. Each 72-day
+shuffle covers the four courses once, with the meter fixed at 100%.
+If today's course is disabled or missing you can still view scores.
+Finish before midnight UTC. Unfinished play expires at the reset.
+
+T shows today's results. Y shows yesterday. Use 1 through 4 for the
+all-time course boards. Left and Right or A and D turn pages. R asks
+for an update. Q goes back. Yellow marks you on the Daily and your
+home BBS on course boards. Ties share a rank. The time is the last
+successful refresh of that board, in UTC.
+
+Course boards accept completed full rounds at any swing speed.
+Practice, local test games, abandoned rounds, excluded results and
+nines stay out. One record per BBS per course. The first holder keeps
+a tie. An improvement replaces the previous record on the display.
+Changing a local score later cannot recall an upload already accepted.
+
+The hub receives your BBS alias, even if your local scorecard shows
+your real name. A current alias can use up to 32 characters on the hub.
+The boards show the first 16. Older local profiles hold at most 31.
+The hub identifies a score by BBS and alias. Old scores keep their
+submitted names. An alias change cannot unlock another Daily. A BBS
+that reuses a user number should check for a prior golfer first.
+
+SYSOP CHECKS
+
+Run BBSGOLF32.exe --editor and press N for Network Status.
+S syncs. R retries eligible rejected submissions after confirmation.
+I imports from golf-import.json under DataPath if you prefer that
+method. Remove only the temporary plaintext copy after import. The
+editor needs exclusive access. Close it before callers play.
+
+H opens Rules in Network Golf. Arrows move the highlight. Enter selects.
+The door starts a background sync on entry, a qualifying finish and
+exit. One worker syncs at a time. BBSGOLF32.exe --sync can also run
+from Task Scheduler under the door's Windows account. A pending upload
+is yellow, confirmed is green and Submission rejected is red. See
+logs\golf-*.log for errors. Rate limits pause attempts for one hour.
+
+If the hub is unavailable, keep playing. Each retry keeps the same
+event ID. A late Daily result can use its actual finish time for up
+to five minutes. Older Daily uploads expire to avoid scoring on the
+wrong day. New course records stay queued. Standings use saved data.
+
+Under DataPath the anet folder holds golf-net.sqlite3 for the Daily
+saves, pending uploads and cached standings. BBSGOLF32.NET holds the
+Windows-protected registration. Keep both private. Use the same Windows
+account and machine. Back up the full folder, including any external
+DataPath, while the door and its workers are stopped. Regular Golf
+snapshots do not include network files. If you wish to pause uploads,
+stop Golf, wait for workers to exit and set Enabled=No. A local restore
+cannot undo results already submitted to A-Net.
+
+Thanks to Jerry Reed (StingRay) of A-Net Online for the hub, the Game
+Hub reference package and help connecting BBS Golf to his scoreboards.

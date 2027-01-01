@@ -1,9 +1,10 @@
-// BBS Golf -- public beta. Saved rounds and practice.
+// BBS Golf -- Saved rounds and practice.
 #ifdef _MSC_VER
 #define _CRT_SECURE_NO_WARNINGS // getenv returns a borrowed pointer used before changing the environment.
 #endif
 #include <algorithm>
 #include <bit>
+#include <map>
 #include <chrono>
 #include <charconv>
 #include <cstdlib>
@@ -18,8 +19,17 @@
 #include "round.hpp"
 #ifdef _WIN32
 #include <windows.h>
+#include <winhttp.h>
+#include <wincrypt.h>
+#include <bcrypt.h>
 #else
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <curl/curl.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 #ifdef __FreeBSD__
 #include <sys/param.h>
 #include <sys/mount.h>
@@ -42,6 +52,7 @@
 #include <set>
 #include <iomanip>
 #include <ctime>
+#include <random>
 #include <functional>
 #include "defaults.hpp"
 
@@ -52,7 +63,7 @@ using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using std::string;
 using std::string_view;
-constexpr auto version = "v3.0b";
+constexpr auto version = "v3.1";
 #ifdef _WIN32
 constexpr auto iniName="BBSGOLF32.ini";
 #define GOLF_PLATFORM "Windows x86"
@@ -67,16 +78,23 @@ constexpr auto iniName="bbsgolf32.ini";
 #define GOLF_COMMAND "bbsgolf32"
 #endif
 constexpr auto usage =
-  "BBS Golf v3.0b  |  Public beta  |  " GOLF_PLATFORM "\n"
-  "  " GOLF_COMMAND "              Local menu without BBSDEV_DRP\n"
+  "BBS Golf v3.1  |  " GOLF_PLATFORM "\n"
+  "  " GOLF_COMMAND "              Local menu without a launch record\n"
   "  " GOLF_COMMAND " --check      Report installation status (read-only)\n"
+  "  " GOLF_COMMAND " --check-hub  Read public standings only. No registration or scores.\n"
+  "  " GOLF_COMMAND " --sync       Register, send new results and refresh standings\n"
+  "  " GOLF_COMMAND " --import-net [file]  Enable Golf with an existing BBS key\n"
   "  " GOLF_COMMAND " --maint      Daily housekeeping, unattended\n"
   "  " GOLF_COMMAND " --editor     Local Sysop tools, exclusive access\n"
   "  " GOLF_COMMAND " --local\n"
   "  " GOLF_COMMAND " --drop FILE-OR-NODE-DIRECTORY\n"
   "  " GOLF_COMMAND " --help | --version\n"
-  "A launcher may set BBSDEV_DRP. Use a live inherited connection.\n"
-  "M changes saved colors between Classic 16 and XTerm 256.\n"
+  "Socket doors: DOORDROP.INI, DOOR32.SYS or BBSDEV.DRP.\n"
+  "A launcher may set DOORDROP_INI or BBSDEV_DRP.\n"
+  "M opens Display and Sound Options. 16, XTerm 256, TrueColor, APC (HD) or Auto.\n"
+  "1 Colors   2 Unicode   3 Effects   4 Music   T Test effects   O All off\n"
+  "In options, Enter changes the highlighted setting, S saves and Esc cancels.\n"
+  "In Test Effects, Enter or Space plays a sample. Z mutes on the course.\n"
   "Four courses. Front nine, back nine, all 18 or practice. Automatic stroke saves.\n";
 
 [[noreturn]] void fail(string reason) { throw std::runtime_error(reason); }
@@ -97,7 +115,10 @@ struct Launch {
     bool drp=false;
     int legacyNode=0;
     string id,alias,real;
+    bool localUtf8=false;
+    string session,accountSource;
 };
+#include "doordrop.hpp"
 int dorNode(string_view name) {
     if(name.size()!=12 || !name.starts_with("DORINFO") || !name.ends_with(".DEF")) return 0;
     char id=name[7];
@@ -108,15 +129,26 @@ int dorNode(string_view name) {
 Launch options(int argc, char** argv) {
     if(argc==2 && string_view(argv[1])=="--local") return {"Local console","",true};
     const char* env=std::getenv("BBSDEV_DRP");
+    const char* ini=std::getenv("DOORDROP_INI");
+    if(ini && env)fail("Conflicting BBSDEV_DRP and DOORDROP_INI launcher variables.");
+    if(ini)env=ini;
     const bool hasEnv=env && *env;
     bool explicitDrop=argc==3 && string_view(argv[1])=="--drop";
     if(!explicitDrop && !(argc==1 && hasEnv)) fail(usage);
     if(explicitDrop && !*argv[2]) fail("Empty --drop path.");
     fs::path file=fs::absolute(explicitDrop ? argv[2] : env).lexically_normal();
     if(fs::is_directory(file)) {
+        if(hasEnv){
+            auto supplied=fs::absolute(env).lexically_normal();
+            if(!fs::equivalent(file,supplied.parent_path()))fail("Launch directory and environment disagree.");
+            file=supplied;
+        }
+    }
+    if(fs::is_directory(file)) {
+        if(hasEnv)fail("Launcher environment requires a file path.");
         const auto dir=file;
         file.clear();
-        for(const auto* name:{"BBSDEV.DRP","DOOR32.SYS","DOOR.SYS"}) {
+        for(const auto* name:{"BBSDEV.DRP","DOOR32.SYS","DOORDROP.INI","DOOR.SYS"}) {
             for(auto& e:fs::directory_iterator(dir)){
                 if(upper(e.path().filename().string())!=name||!e.is_regular_file())continue;
                 if(!file.empty())fail("Duplicate drop filenames. Pass an exact path.");
@@ -136,14 +168,16 @@ Launch options(int argc, char** argv) {
     if(!fs::is_regular_file(file) || fs::file_size(file)>65536)
         fail("Drop file missing, unreadable or too large.");
     if(explicitDrop && hasEnv && !fs::equivalent(file,env))
-        fail("BBSDEV_DRP and --drop select different launch records.");
+        fail("The launcher and --drop select different launch records.");
     string name=upper(file.filename().string());
     string path=file.string();
 #ifdef _WIN32
     if(!std::all_of(path.begin(),path.end(),[](unsigned char c){return c>=32 && c<127;}))
         fail("Use an ASCII drop-file path with this Windows SDK.");
 #endif
-    bool drp=hasEnv || name=="BBSDEV.DRP";
+    bool named=ini || name=="DOORDROP.INI";
+    if(!ini && hasEnv && named)fail("BBSDEV_DRP cannot select DOORDROP.INI.");
+    bool drp=named || hasEnv || name=="BBSDEV.DRP";
     if(!drp && path.size()>59) fail("Use a shorter drop-file path (59 bytes maximum).");
     std::ifstream in(file,std::ios::binary);
     std::vector<string> lines;
@@ -152,6 +186,8 @@ Launch options(int argc, char** argv) {
         if(s.find('\0')!=string::npos) fail("Binary data in launcher record.");
         lines.push_back(s);
     }
+    if(in.bad())fail("Cannot read drop file.");
+    if(named)return doorDrop(lines,path);
     bool local=false;
     if(drp) {
         if(lines.size()!=19 || lines[0]!="1.0") fail("Expected a 19-line BBSDEV.DRP 1.0 record.");
@@ -184,7 +220,7 @@ Launch options(int argc, char** argv) {
         if(port!="COM0" && port!="COM0:")
             fail("Legacy files are local-only. Use DOOR32 or BBSDEV for remote calls.");
         local=true;
-    } else fail("Unsupported file. Use DOOR32.SYS, BBSDEV.DRP, DOOR.SYS or DORINFO1.DEF.");
+    } else fail("Unsupported file. Use DOORDROP.INI, DOOR32.SYS, BBSDEV.DRP, DOOR.SYS or DORINFO1.DEF.");
     Launch launch{name,path,local,drp,dorNode(name)};
     if(drp){launch.id=lines[4];launch.alias=lines[3];}
     if(name=="DOOR32.SYS"){
@@ -213,7 +249,8 @@ string timeLabel(od::door& d) {
 namespace golf {
 using namespace practice;
 struct Tile {
-    char ch=' ';unsigned char attr=7,fg=0,bg=0;
+    char ch=' ';unsigned char attr=7;
+    int fg=0,bg=0;
     char32_t symbol=0; // Zero selects the original CP437 byte.
     bool sameColors(const Tile& b)const{return attr==b.attr&&fg==b.fg&&bg==b.bg;}
     bool operator==(const Tile&)const=default;
@@ -232,6 +269,44 @@ struct Panel {
             frame[y][x]={static_cast<char>(code),static_cast<unsigned char>(color)};
     }
     void band(int y,int x,int w,int attr,int ch=' '){for(int i=0;i<w;i++)cell(y,x+i,attr,ch);}
+};
+// A light bar is a normal retained ANSI row. The APC clubhouse projects
+// its marker into the single-column menu without reloading either image.
+struct LightBar {
+    char focus=0;
+    void normalize(string_view keys){
+        if(keys.find(focus)==keys.npos)focus=keys.front();
+    }
+    void move(string_view keys,char direction){
+        normalize(keys);
+        auto offset=(direction=='8'||direction=='A')?keys.size()-1:1;
+        focus=keys[(keys.find(focus)+offset)%keys.size()];
+    }
+    void mark(Panel& p,int y,int x,int width) const{
+        p.cell(y,x-1,0x1e,'>');
+        for(int i=x;i<x+width;++i){
+            auto& a=p.frame[y][i].attr;
+            a=static_cast<unsigned char>(0x10|((a&15)==2?10:(a&15)));
+        }
+    }
+};
+struct ClubMenu:LightBar {
+    string keys(const Round& r,bool network)const{
+        string out="\rGDTCRYPI";
+        if(r.active||r.complete)out+='S';
+        out+=r.active?'A':'L';
+        if(network)out+='N';
+        return out+"MB";
+    }
+    void draw(Panel& p,const Round& r,bool network){
+        normalize(keys(r,network));
+        if(focus=='\r'){mark(p,8,5,33);return;}
+        for(int y:{10,11,12,13,14,16,17})
+            for(int x:{5,26}){
+                if(y==16&&x==26)continue;
+                if(p.frame[y][x].ch==focus){mark(p,y,x,y==16?28:20);return;}
+            }
+    }
 };
 void terrain(Panel& panel,const Layout& layout){
     for(int y=0;y<16;++y)for(int x=0;x<60;++x){
@@ -286,7 +361,7 @@ void render(Panel& p,const Shot& s,Ms t,const string& caller,int node,const stri
         p.cell(b.y,b.x,s.tile(b)=='w'?0x1f:(p.frame[b.y][b.x].attr&0x70)|15,'.');
     for(int y=0;y<16;y++)p.cell(y,60,9,179);
     p.band(16,0,60,9,196);p.cell(16,60,9,217);
-    p.label(0,65,15,"BBS Golf");p.label(1,64,11,version);
+    p.label(0,65,15,"BBS Golf");p.label(1,63,11,version);
     p.band(2,61,18,9,196);p.cell(2,60,9,195);
     p.label(3,62,10,round?round->course.title:s.isAngel()?"Angel City C.C.":"Golden Pines C.C.");
     if(round){
@@ -449,6 +524,10 @@ void render(Panel& p,const Shot& s,Ms t,const string& caller,int node,const stri
 } // namespace golf
 
 #include "landscape.hpp"
+#include "display.hpp"
+#include "audio.hpp"
+#include "options_menu.hpp"
+#include "truecolor.hpp"
 #include "colors.hpp"
 namespace golf {
 #ifdef _WIN32
@@ -505,16 +584,42 @@ struct Canvas {
     Screen last{};
     ConsoleColors console{};
     Indexed colors{};
-    bool enhanced=false,unsupported=false;
-    bool unicode=false,simple=true,confirm=false;
-    bool rich()const{return enhanced||unicode;}
-    void toggleUnicode(){
-        if(unicode){
-            unicode=false;
-            if(local&&!rich())console.close();
-        }else if(!local||enhanced||console.open()){
-            unicode=true;unsupported=false;
-        }else unsupported=true;
+    Terminal terminal{};
+    Display display{};
+    Reports reports{};
+    bool useConsoleVT=false;
+    int depth()const{return terminal.resolve(display.choice);}
+    bool rich()const{return depth()!=Classic;}
+    string mode()const{return terminal.consoleOnly?"Classic 16":terminal.compact(display.choice);}
+    void initialize(bool utf8,int choice,bool soundAllowed){
+        display.choice=choice;
+        terminal.utf8=utf8;
+        if(!local){reports.detect(d,terminal,soundAllowed);return;}
+        useConsoleVT=console.open();
+        terminal.consoleOnly=!useConsoleVT;
+#ifdef _WIN32
+        bool wt=std::getenv("WT_SESSION")!=nullptr;
+        terminal.name=wt?"Windows Terminal":"Windows console";
+        // The local backend writes wide characters to a Windows console.
+        terminal.utf8=useConsoleVT&&utf8;
+        // Prevent the periodic status line from repainting OpenDoors' old
+        // console buffer over our retained virtual terminal screen.
+        if(useConsoleVT)od_set_statusline(STATUS_NONE);
+        if(useConsoleVT)terminal.detected=wt?TrueColor:Xterm;
+#else
+        terminal.name="Local terminal";
+        const char* color=std::getenv("COLORTERM");
+        const char* type=std::getenv("TERM");
+        if(color&&(string_view(color)=="truecolor"||string_view(color)=="24bit"))terminal.detected=TrueColor;
+        else if(type&&string_view(type).ends_with("256color"))terminal.detected=Xterm;
+#endif
+    }
+    void paint(Panel& p,const Layout* layout){
+        if(rich())colors.paint(p,layout,display.unicode,display.simple,depth()==TrueColor);
+        else if(layout){
+            if(layout->map&&layout->green)colors.classic(p,*layout);
+            if(display.unicode)colors.classicArt(p,*layout,display.simple);
+        }
     }
     static void appendGlyph(string& bytes,const Tile& tile){
         if(!tile.symbol){
@@ -536,8 +641,8 @@ struct Canvas {
         bytes+=char(0x80|(c&63));
     }
     void send(const string& bytes){
-        if(local){console.send(bytes,unicode);return;}
-        if(!unicode){d.write_encoded(bytes,od::destination::remote);return;}
+        if(local){console.send(bytes,display.unicode);return;}
+        if(!display.unicode){d.write_encoded(bytes,od::destination::remote);return;}
         // OpenDoors also translates write_encoded on UTF-8 sessions.
         // This frame is already UTF-8. Restore its flag before the next poll.
         auto& flag=od_control.od_cp437_to_utf8_out;
@@ -545,24 +650,12 @@ struct Canvas {
         flag=FALSE;
         d.write_encoded(bytes,od::destination::remote);
     }
-    void toggle(){
-        if(enhanced){
-            if(local)console.close();
-            enhanced=false;
-        }else if(!local||console.open()){
-            enhanced=true;unsupported=false;
-        }else unsupported=true;
-    }
-    const char* mode()const{
-        if(unicode)return simple?"Unicode Simple":"Unicode";
-        return unsupported?"Classic 16 only":enhanced?"XTerm 256":"Classic 16";
-    }
-    void draw(Panel& p,bool refresh,const Layout* layout=nullptr){
+    void draw(Panel& p,bool refresh,const Layout* layout=nullptr,bool preview=false){
         if(refresh){d.clear_screen();last=Screen{};}
-        if(rich())colors.paint(p,layout,unicode,simple);
-        else if(layout&&layout->map&&layout->green)colors.classic(p,*layout);
+        if(!preview)paint(p,layout);
         string ansi;
         int attr=-1,fg=-1,bg=-1;
+        [[maybe_unused]] bool changed=false;
         constexpr int palette[]={0,4,2,6,1,5,3,7};
         for(int y=0;y<24;y++){
             int end=-1;
@@ -572,34 +665,37 @@ struct Canvas {
                 int col=x;
                 string run;
                 while(x<80 && p.frame[y][x].sameColors(a) && last[y][x]!=p.frame[y][x]){
-                    if(unicode)appendGlyph(run,p.frame[y][x]);
+                    if(display.unicode)appendGlyph(run,p.frame[y][x]);
                     else run+=p.frame[y][x].ch;
                     last[y][x]=p.frame[y][x];++x;
                 }
 #ifdef _WIN32
-                if(local&&!rich()){
+                if(local&&!useConsoleVT){
+                    changed=true;
                     d.set_cursor(y+top,col+left);
                     d.set_attribute(a.attr);
                     d.write_encoded(run);
                     continue;
                 }
 #endif
-                if(!rich()||col!=end)
+                if(col!=end)
                     ansi+="\x1b["+std::to_string(y+top+1)+";"+std::to_string(col+left+1)+"H";
                 end=x;
-                if(rich()){
-                    // Blank default tiles also erase cells left by longer labels.
-                    int ink=a.fg?a.fg:250,paper=a.bg?a.bg:16;
-                    if(fg!=ink||bg!=paper){
+                // Tile colors carry their own encoding. The options UI
+                // stays in Classic 16 even next to a 24-bit course.
+                if(a.fg||a.bg){
+                    if(fg!=a.fg||bg!=a.bg){
                         ansi+="\x1b[";
-                        if(fg!=ink)ansi+="38;5;"+std::to_string(ink);
-                        if(bg!=paper){
-                            if(fg!=ink)ansi+=';';
-                            ansi+="48;5;"+std::to_string(paper);
+                        if(attr!=-1)ansi+="0;";
+                        if(fg!=a.fg)ansi+="38;"+RGB::parameter(a.fg);
+                        if(bg!=a.bg){
+                            if(fg!=a.fg)ansi+=';';
+                            ansi+="48;"+RGB::parameter(a.bg);
                         }
-                        ansi+='m';fg=ink;bg=paper;
+                        ansi+='m';fg=a.fg;bg=a.bg;attr=-1;
                     }
                 }else if(attr!=a.attr){
+                    fg=bg=-1;
                     attr=a.attr;
                     ansi+="\x1b[0;"+string((attr&8)?"1;":"")+std::to_string(30+palette[attr&7])+";"+
                          std::to_string(40+palette[(attr>>4)&7])+"m";
@@ -608,7 +704,9 @@ struct Canvas {
             }
         }
 #ifdef _WIN32
-        if(local&&!rich()){d.set_attribute(7);d.set_cursor(top+22,left+77);}
+        if(local&&!useConsoleVT){
+            if(changed){d.set_attribute(7);d.set_cursor(top+22,left+77);}
+        }
         else if(!ansi.empty()){
 #else
         if(!ansi.empty()){
@@ -633,13 +731,15 @@ char command(const od::event& e){
     default:return 0;
     }
 }
+#include "netdef.hpp"
 struct Settings {
+    net::Config network;
     bool postgres=false;
     string service,boardId;
     int speed=100;
     Rules rules;
     bool choice=true,fallback=true;
-    bool allowUnicode=false;
+    bool allowUnicode=false,allowMusic=true,allowEffects=true;
     string disabled;
     bool automatic=true, daily=true;
     int keep=7;
@@ -667,10 +767,11 @@ int readSpeed(const fs::path& path,Settings& prefs){
         try{
         if(equal==string::npos||!seen.insert(section+key).second)fail("Expected one Key=Value entry.");
         s=key+"="+upper(value);
-        if((key=="ALLOWUNICODE"||key=="ALLOWNAMECHOICE"||key=="ALLOWNAMEFALLBACK"||
+        if((key=="ALLOWMUSIC"||key=="ALLOWEFFECTS"||key=="ALLOWUNICODE"||key=="ALLOWNAMECHOICE"||key=="ALLOWNAMEFALLBACK"||
             key=="EXEMPTLOCALPLAYERS"||key=="MULTIPLESCORES"||key=="AUTOMAINT"||key=="AUTOBACKUP")
            &&upper(value)!="YES"&&upper(value)!="NO")fail("Use Yes or No.");
-        if(section=="[MAINTENANCE]"&&key=="AUTOMAINT")prefs.automatic=upper(value)=="YES";
+        if(section=="[NETWORK]")prefs.network.set(key,value);
+        else if(section=="[MAINTENANCE]"&&key=="AUTOMAINT")prefs.automatic=upper(value)=="YES";
         else if(section=="[BACKUPS]"&&key=="AUTOBACKUP")prefs.daily=upper(value)=="YES";
         else if(section=="[BACKUPS]"&&key=="BACKUPKEEP"){
             prefs.keep=number(value,365,"BackupKeep (1 to 365)");
@@ -691,6 +792,8 @@ int readSpeed(const fs::path& path,Settings& prefs){
                 fail("Use 1-48 letters, digits, underscores or hyphens.");
             (key=="SERVICE"?prefs.service:prefs.boardId)=value;
         }
+        else if(section=="[SOUND]"&&key=="ALLOWMUSIC")prefs.allowMusic=upper(value)=="YES";
+        else if(section=="[SOUND]"&&key=="ALLOWEFFECTS")prefs.allowEffects=upper(value)=="YES";
         else if(section=="[DISPLAY]"&&s.starts_with("ALLOWUNICODE="))
             prefs.allowUnicode=s=="ALLOWUNICODE=YES";
         else if(section=="[COURSES]"&&s.starts_with("DISABLED=")){
@@ -750,10 +853,12 @@ int readSpeed(const fs::path& path,Settings& prefs){
     prefs.speed=speed;
     if(!prefs.postgres&&(!prefs.service.empty()||!prefs.boardId.empty()))fail("Service and BoardID require Engine=PostgreSQL.");
     if(prefs.postgres&&(prefs.service.empty()||prefs.boardId.empty()))fail("PostgreSQL requires Service and BoardID.");
+    if(prefs.network.live()&&prefs.network.header!="X-A-Net-Signature")
+        fail("A-Net requires SignatureHeader=X-A-Net-Signature.");
     return speed;
 }
 void instructions(Panel& p,bool menu,const string& board,const string& src){
-    p.label(2,5,10,"B B S   G O L F");p.label(2,27,15,version);p.label(2,54,11,"PUBLIC BETA");
+    p.label(2,5,10,"B B S   G O L F");p.label(2,27,15,version);
     p.band(3,5,70,9,196);
     p.label(5,5,7,board);p.label(5,55,11,src);
     if(menu){
@@ -781,21 +886,26 @@ void instructions(Panel& p,bool menu,const string& board,const string& src){
     }
 }
 string relativeText(int n){return n?signedValue(n):"Even";}
+void island(Panel& p,int pole,int top,int turf){
+    for(int i=0;i<4;++i){
+        int pad=std::abs(1-i)*2;
+        p.band(turf+i,pole-11+pad,24-pad*2,2,219);
+    }
+    p.band(turf+4,pole-7,16,1,223);
+    for(int i=top;i<=turf+1;++i)p.cell(i,pole,i>=turf?0x2f:15,222);
+    p.band(top,pole+1,6,12,219);p.band(top+1,pole+1,4,12,223);
+    p.cell(turf+2,pole,0x20,254);p.cell(turf+2,pole-5,0x2f,'.');
+}
 void clubHouse(Panel& p,const Round& r,const string& name,const string& time,bool quitting,bool local=false,RoundLength next=RoundLength::All){
     p.label(1,4,10,"B B S   G O L F");p.label(1,25,15,version);
-    p.label(1,55,11,"PUBLIC BETA");
+
     p.band(2,4,71,9,196);
     p.label(4,5,15,name);p.label(4,55,7,time);
     p.label(6,5,10,r.course.title);
     RoundLength route=r.active?r.route:next;
     p.label(7,5,7,string(routeName(route))+"   Par "+std::to_string(routeSum(r.course,route))+
         "   "+std::to_string(routeSum(r.course,route,true))+" yards");
-    // A small island green in the unused right column.
-    for(int i=0;i<4;++i)p.band(12+i,47+std::abs(1-i)*2,24-std::abs(1-i)*4,2,219);
-    p.band(16,51,16,1,223);
-    for(int i=7;i<=13;i++)p.cell(i,58,i>=12?0x2f:15,222);
-    p.band(7,59,6,12,219);p.band(8,59,4,12,223);p.cell(14,58,0x20,254);
-    p.cell(14,53,0x2f,'.');
+    island(p,58,7,12);
     if(quitting){
         p.label(10,5,14,"Abandon the saved round?");
         p.label(12,5,12,"Y   Abandon round");
@@ -817,13 +927,13 @@ void clubHouse(Panel& p,const Round& r,const string& name,const string& time,boo
         if(r.active||r.complete)option(13,26,"S","Scorecard");
         if(r.active)option(14,26,"A","Abandon round");
         else option(14,26,"L","Round length");
-        option(16,5,"M","Color mode");
+        option(16,5,"M","Display and Sound Options");
         option(17,5,"B",local?"Back to console":"Back to BBS");
     }
     p.band(18,4,71,9,196);
     if(r.active)p.label(19,5,14,"Hole "+std::to_string(r.index+1)+"     Strokes "+std::to_string(r.score().strokes())+
                                "     Completed holes "+relativeText(r.relative()));
-    else p.label(19,5,11,"Arrows aim    9 / 3 change clubs    Enter readies your shot");
+    else p.label(19,5,11,"Arrows move    Enter selects    Letters jump to a choice");
     p.label(21,5,7,"Each stroke saves automatically. Practice stays separate.");
 }
 void scorecard(Panel& p,const Round& r,const string& name){
@@ -882,7 +992,7 @@ void roundHelp(Panel& p){
         "Water adds one and drops the ball back. Out of bounds adds one",
         "and returns to your prior lie. Each hole is capped at ten.",
         "S shows your card. +/- is relative to par on completed holes.",
-        "",
+        "M cycles colors. Z mutes this visit. In the clubhouse use M, 2.",
         "X opens the clubhouse. Enter resumes even on a later call.",
         "Q opens the clubhouse. Only B there leaves the game."};
     int row=4;
@@ -985,7 +1095,45 @@ void leaders(Panel& p,Records& records,const Courses& courses,int idx,RoundLengt
 }
 #include "pgboard.hpp"
 #include "sysop.hpp"
+#include "netwin.hpp"
+#include "netstore.hpp"
+#include "netsync.hpp"
+#include "netui.hpp"
 #include "editor.hpp"
+} // namespace golf
+#include "hd.hpp"
+namespace golf {
+void displayOptions(Panel& p,Canvas& screen,const Pines& course,bool allowArt,
+                    const OptionsMenu& menu,const sound::Session& audio){
+    const auto& term=screen.terminal;
+    p.label(0,1,10,"B B S   G O L F");
+    p.label(0,21,11,"Display and Sound Options");
+    p.label(0,54,11,course.title+"  #12");
+    p.label(1,1,15,term.name);
+    p.label(1,19,15,term.utf8?"UTF-8":"CP437");
+    p.label(1,26,7,"Detected");p.label(1,35,15,colorName(term.hd?Graphics:term.detected));
+    p.label(1,53,7,"Audio");
+    const bool disabled=!audio.allowFx&&!audio.allowMusic;
+    p.label(1,59,disabled||!audio.capable?7:15,disabled?"Disabled by Sysop":
+            !audio.capable?"Not supported":audio.localPlay()?"Windows audio":"SyncTERM APC");
+    p.band(2,1,78,9,196);
+    // Render the real hole without creating a round or consuming shot RNG.
+    Layout s;
+    s.map=&course[11].field;s.ballStart=s.map->tee;
+    Panel hole;
+    terrain(hole,s);
+    auto pin=s.pin(),tee=s.origin();
+    hole.cell(pin.y,pin.x,0x2c,s.map->flag);
+    hole.cell(tee.y,tee.x,0x2f,'.');
+    screen.paint(hole,&s);
+    for(int y=0;y<16;y++){
+        std::copy_n(hole.frame[y].begin(),60,p.frame[y+3].begin()+1);
+        p.cell(y+3,61,9,179);
+    }
+    p.cell(2,61,9,194);p.band(19,1,78,9,196);p.cell(19,61,9,193);
+    menu.draw(p,term,screen.display,allowArt,audio);
+}
+
 void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const fs::path& root,const Settings& prefs){
     auto term=d.terminal();
     if(!mode.drp && term.rows==23)term.rows=25;
@@ -1013,7 +1161,8 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
     bool standalone=mode.path.empty();
     if(!standalone&&prefs.postgres&&mode.id.find_first_not_of(" \t\r\n")==string::npos)throw StorageError("A stable caller ID is required.");
     if(!standalone&&mode.id.empty()&&(prefs.postgres||!prefs.fallback))throw StorageError("A stable caller ID is required.");
-    auto key=mode.id.empty()?"name/"+upper(alias):mode.source+"/"+mode.id;
+    const auto& source=mode.accountSource.empty()?mode.source:mode.accountSource;
+    auto key=mode.id.empty()?"name/"+upper(alias):source+"/"+mode.id;
     std::unique_ptr<Pg> pg;
     if(!standalone&&prefs.postgres){
         key=prefs.boardId+":"+key;
@@ -1028,11 +1177,39 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
         if(!admitShared(office,d))return;
     }else if(!admit(office,access,d,standalone))return;
     Presence online(office,sys.node,alias);
-    Records records(standalone?root/"local":prefs.data,key,alias,real,prefs.choice,rules,pg.get());
-    if(records.enhanced)screen.toggle();
-    const bool utf8=mode.local||term.charset==od::encoding::utf8;
+    Records records(standalone?root/"local":prefs.data,key,alias,real,prefs.choice,rules,pg.get(),standalone||!mode.alias.empty());
+    const bool utf8=term.charset==od::encoding::utf8;
+    screen.initialize(mode.local?mode.localUtf8&&(mode.path.empty()||utf8):utf8,records.colorMode,prefs.allowMusic||prefs.allowEffects);
+    sound::Session audio(root,mode.local,screen.terminal.audio,prefs.allowMusic,prefs.allowEffects,
+        records.sounds,std::move(screen.terminal.audioCache),
+        [&](string_view bytes){d.write_encoded(bytes,od::destination::remote);});
+    OptionsMenu options{};
+    auto& input=screen.reports;
+    const bool allowArt=screen.terminal.utf8&&prefs.allowUnicode&&!screen.terminal.consoleOnly;
+    Display original{};
+    const auto gr=std::find_if(courses.begin(),courses.end(),[](const Pines& c){return c.code=="GR";});
+    const Pines& previewCourse=gr!=courses.end()?*gr:courses.front();
     const auto& name=records.name;
     string board=cp(sys.name.empty()?"BBS Golf":sys.name,45);
+    // Full practice uses a throwaway Round with the normal physical
+    // course and precision putter. No save, charge, bet or gallery path.
+    Round drill(previewCourse,speed);
+    drill.index=11;
+    Shot sample(speed);
+    sample.map=&previewCourse[11].field;
+    sample.ballStart=sample.map->tee;sample.marker=sample.pin();
+    if(gr==courses.end())screen.terminal.hd=false;
+    hd::Layers graphics(screen);
+    bool training=false,visited=false;
+    auto beginDrill=[&](bool putt){
+        drill.index=11;drill.scores={};drill.startHole();
+        drill.shot.wind={E,18};drill.shot.lastMph=18;
+        if(putt){
+            drill.pos={-8,0,'g'};
+            drill.address();
+        }
+        training=true;
+    };
     Shot practiceShot(speed);
     Pines current=courses.front();
     auto pending=records.currentCourse();
@@ -1044,26 +1221,58 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
     records.load(round);
     if(round.active)office.report(online.label+" resumed "+round.course.code);
     online.update(round);
-    enum View{Home,Course,Help,Menu,Card,Confirm,Identity,Resume,Info,Bet};
+    net::Session network(office,mode,key,rawAlias);
+    ClubMenu club;
+    std::unique_ptr<Round> daily;
+    auto active=[&]() -> Round& {return daily?*daily:round;};
+    enum View{Network,Home,Course,Help,Menu,Card,Confirm,Identity,Resume,Info,Bet,Options};
     char page=0;
     bool committed=false,playing=false;
     auto checkpoint=[&](){
-        if(playing&&!committed&&(round.shot.phase==Flight||round.shot.phase==Result)){
+        if(playing&&!committed&&(active().shot.phase==Flight||active().shot.phase==Result)){
+            if(daily){
+                if(network.store->stroke(*daily,network.key,network.alias,network.day))net::kick(office);
+                committed=true;
+                return;
+            }
             records.launch(round);
-            if(records.finishedRound)office.report(online.label+" completed "+round.course.code);
+            if(records.finishedRound){
+                office.report(online.label+" completed "+round.course.code);
+                if(round.route==RoundLength::All)network.finish(records,round.course.code);
+            }
             online.update(round);
             committed=true;
         }
     };
     View view=records.ask?Identity:round.active?Resume:Home,back=Home;
     bool homeAfterShot=false;
+    if(view==Home)audio.apply();
+    // A transition may follow a timed automatic shot or the player's key.
+    auto shotAudio=[&](const Shot& s,Phase before){
+        if(before<Flight&&s.phase>=Flight)audio.hit(s);
+        if(before!=Result&&s.phase==Result){
+            if(playing)active().settle();
+            if(!playing&&training)drill.settle();
+            audio.landed(s,playing?&active():training?&drill:nullptr,!playing);
+        }
+    };
 
     bool refresh=true,dirty=true;
     auto epoch=Clock::now(),wake=epoch,second=epoch;
     auto now=[&](){return std::chrono::duration_cast<Ms>(Clock::now()-epoch);};
     auto remain=timeLabel(d);
     auto changeView=[&](View next){
+        if(daily&&(next==Home||next==Network||next==Info)){
+            daily.reset();playing=committed=homeAfterShot=false;
+        }
         if(next==Home&&playing&&round.settled&&!round.complete){round.advance();committed=false;}
+        if(next==Course)audio.course(true);
+        else if(next==Network||next==Home||next==Identity||next==Resume||next==Bet||
+                (next==Card&&back==Home)||(next==Info&&page=='L')){
+            audio.course(false);
+            if(next==Home)audio.apply();
+        }
+        if(next==Home)club.focus='\r';
         view=next;refresh=true;
     };
     int bet=0,ranking=0;
@@ -1087,10 +1296,13 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
             records.stake=bet;
             round.begin(selection);records.persist(round,true);selection=RoundLength::All;online.update(round);committed=false;
         }
-        playing=true;changeView(Course);d.clear_input();
+        playing=true;changeView(Course);input.clear(d);
     };
     while(d.connection()!=od::connection::disconnected){
-        auto& s=playing?round.shot:practiceShot;
+        if(daily&&network.day!=net::utc(std::time(nullptr),true)){
+            network.select(0);changeView(Network);net::kick(office);input.clear(d);continue;
+        }
+        auto& s=playing?active().shot:training?drill.shot:practiceShot;
         auto was=s.phase;
         auto t=now();
         auto tick=Clock::now();
@@ -1110,20 +1322,33 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
         if(view==Course){
             s.update(t);
             checkpoint();
-            if(playing)round.settle();
+            shotAudio(s,was);
             if(homeAfterShot&&s.phase==Result){
                 homeAfterShot=false;
-                changeView(Home);
+                changeView(Home);continue;
             }
         }
+        if(audio.tick(tick,view==Course&&s.phase==Aim))dirty=true;
         if(Clock::now()>=second){
             second=Clock::now()+1s;
+            if(view==Network)dirty=true;
             auto label=timeLabel(d);
             if(label!=remain){remain=label;dirty=true;}
         }
         if(dirty||refresh||was!=s.phase||(s.phase>=Power&&s.phase<=Flight&&Clock::now()>=wake)){
             Panel next;
-            if(view==Bet){
+            if(view==Network){
+                try{network.draw(next,courses);}
+                catch(const std::exception& e){
+                    office.report("Network display: "+string(e.what()));
+                    network.store.reset();changeView(Home);continue;
+                }
+            }
+            else if(view==Options){
+                options.normalize(screen.terminal,allowArt,audio);
+                displayOptions(next,screen,previewCourse,allowArt,options,audio);
+            }
+            else if(view==Bet){
                 next.label(3,5,10,"Optional wager    /    "+current.title);
                 next.label(3,57,14,routeName(selection));
                 next.label(5,5,15,"Virtual balance  $"+std::to_string(records.cash()));
@@ -1161,7 +1386,33 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
                         "    Stake $"+std::to_string(records.stake)+"    Balance $"+std::to_string(records.cash()));
                 }
             }
-            else if(view==Course)render(next,s,t,name,mode.local?0:int(sys.node),remain,playing?&round:nullptr);
+            else if(view==Course){
+                render(next,s,t,name,mode.local?0:int(sys.node),remain,playing?&active():training?&drill:nullptr);
+                if(daily){
+                    next.band(19,2,35,0x1f);
+                    next.label(19,2,0x1f,"DAILY  /  "+network.day+" UTC");
+                    if(s.phase==Aim){next.band(20,48,31,7);next.label(20,48,10,"Free play   /   One try");}
+                    if(s.phase==Result){
+                        next.band(21,42,37,7);
+                        next.label(21,42,11,daily->score().finished()?"Enter  Daily standings":"Enter  Continue");
+                    }
+                }
+                if(!playing&&training){
+                    next.band(19,2,35,0x1f);next.label(19,2,0x1f,"PRACTICE / GR #12 / 559 yds");
+                    if(s.phase==Aim){
+                        next.band(20,48,31,7);
+                        next.label(20,48,10,s.green?"G Restart tee":"G Putt");
+                        next.label(20,64,10,"T Switch tee");
+                        next.band(21,2,77,7);
+                        next.label(21,2,11,s.green?"Flat green. Tap Space for distance. No snap.":
+                             "9/3 Club    W Wind    +/- mph    C Calm    V Random");
+                    }else if(s.phase==Result){
+                        next.band(21,42,37,7);
+                        next.label(21,42,11,drill.score().finished()?"Enter Replay hole":"Enter Continue");
+                        next.label(21,62,10,s.green?"G Restart tee":"G Putt");
+                    }
+                }
+            }
             else if(view==Info){
                 if(page=='L'){
                     next.label(5,5,14,"Daily play limit reached. Your saved round is safe.");
@@ -1171,31 +1422,34 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
                 else if(page=='R'||page=='C')leaders(next,records,courses,page=='C'?ranking:-1,tab);
                 else if(page=='I'){roundHelp(next);next.band(22,0,79,7);next.label(22,5,11,"Enter or Q  Clubhouse");}
                 else overview(next,courses,records,page,tab);
-            }else if(view==Help&&playing)roundHelp(next);
+            }else if(view==Help&&playing){
+                roundHelp(next);
+                if(daily){
+                    next.band(16,1,77,7);next.band(17,1,77,7);next.band(18,1,77,7);
+                    next.label(16,5,10,"Daily Challenge    100% speed    No fee or payout");
+                    next.label(17,5,7,"Resume this hole before midnight UTC. Each stroke saves.");
+                    next.label(18,5,7,"Enter after finishing opens today's standings.");
+                }
+            }
             else instructions(next,view==Menu,board,mode.source);
             if(view==Home){
-                next.label(16,21,screen.rich()?8:12,"Classic 16");
-                next.label(16,33,screen.enhanced&&!screen.unicode?12:8,"XTerm 256");
-                if(prefs.allowUnicode){
-                    next.label(17,26,13,"U");
-                    next.label(17,29,screen.unicode?12:8,"Unicode");
-                    if(screen.unicode)next.label(17,38,11,screen.simple?"F Full":"F Simple");
-                }
-                next.label(22,5,8,screen.unsupported?"This console supports Classic 16 only.":
-                    !prefs.allowUnicode?"M saves your choice of Classic 16 or XTerm 256.":
-                    screen.unicode?"Unicode for this call. U returns to your saved colors.":
-                    "M saves colors. U tries Unicode for this call on a UTF-8 terminal.");
+                next.label(16,34,12,screen.mode());
+                next.label(22,5,screen.terminal.untested(screen.display.choice)?14:7,
+                    screen.terminal.consoleOnly?"Classic 16 only on this console.":
+                    screen.terminal.untested(screen.display.choice)?"Color mode (untested here)   M opens Display and Sound Options.":
+                    "M opens options for colors, effects and clubhouse music.");
                 next.label(4,38,14,"$"+std::to_string(records.cash()));
                 if(round.active&&records.stake)next.label(20,5,13,"Wager $"+std::to_string(records.stake));
                 next.label(3,5,8,board);
+                next.label(17,26,network.store?13:8,"N");
+                next.label(17,29,network.store?2:8,"Network Golf");
+                club.draw(next,round,bool(network.store));
             }else if(view==Menu){
                 next.label(19,5,14,"M");
                 next.label(19,14,15,"Color mode");
-                next.label(19,27,screen.enhanced?10:11,screen.mode());
+                next.label(19,27,screen.rich()?10:11,screen.mode());
             }else if(view==Help){
-                next.label(21,5,14,prefs.allowUnicode?
-                    "M Color mode    U Unicode on/off    F Full/simple shapes":
-                    "M Color mode    Classic 16 or XTerm 256");
+                if(!playing)next.label(21,5,14,"M cycles colors. Z mutes. Open options in the clubhouse.");
             }else if(view==Card){
                 next.label(22,57,11,"M  Colors");
             }else if(view==Course&&!(s.phase>=Power&&s.phase<=Flight)){
@@ -1203,51 +1457,125 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
                     next.label(22,71,7,"M");next.label(22,73,8,"Mode");
                 }else{
                     next.label(22,48,7,"M");next.label(22,50,8,"Colors");
-                    next.label(22,58,7,screen.mode());
+                    if(screen.terminal.untested(screen.display.choice)){
+                        next.band(22,48,31,7);
+                        next.label(22,48,7,"M");
+                        next.label(22,50,7,screen.display.choice==Graphics?"APC (HD)":screen.display.choice==TrueColor?"TrueColor":"XTerm 256");
+                        next.label(22,60,14,"(untested here)");
+                    }else next.label(22,58,7,screen.mode());
                 }
             }
-            if(screen.confirm){
-                for(int y=20;y<=22;++y)next.band(y,0,79,7);
-                next.label(20,2,14,"The host reports CP437. Is your terminal already using UTF-8?");
-                next.label(21,2,15,"Y  Try Unicode for this call    N  Cancel    Q  Clubhouse");
-                next.label(22,2,7,"Unsure? Use N. Press U again to restore the original display.");
+            if(view==Course&&audio.capable&&(audio.fxOK()||audio.musicOK())){
+                next.label(1,72,7,"Z");
+                next.label(1,74,audio.muted?14:8,audio.muted?"Muted":"Mute");
             }
-            screen.draw(next,refresh,view==Course?&s:nullptr);
+            if(view==Menu&&gr!=courses.end())
+                next.label(10,5,10,"3   Grand Rapids C.C.    Hole 12    Par 5    559 yards");
+            if(view==Help&&!playing&&training){
+                for(int y=14;y<=19;y++)next.band(y,0,79,7);
+                next.label(14,5,11,"Grand Rapids #12   Full hole practice   No score saved");
+                next.label(15,5,7,"Enter after each shot plays the next lie. Finish to replay.");
+                next.label(16,5,7,"G starts a fresh 24 ft putt or restarts the tee. T switches tee.");
+                next.label(17,5,7,"W changes wind, +/- speed, C calm, V random. X opens practice menu.");
+                next.label(18,5,7,"The compass points where the wind pushes the ball.");
+            }
+            const auto scene=view==Home?hd::Club:view==Options?hd::Sample:
+                view==Course?hd::Play:hd::Plain;
+            graphics.draw(next,refresh,scene,view==Course?&s:nullptr,sample,audio,t,view==Options,playing);
             dirty=refresh=false;
-            wake=Clock::now()+12ms;
+            wake=Clock::now()+(s.phase==Flight&&graphics.visible==hd::Play?32ms:12ms);
         }
         d.poll();
-        if(!d.key_pending()){d.sleep(5ms);continue;}
-        auto evt=d.read_event_for(600ms);
+        if(!input.ready(d)){d.sleep(5ms);continue;}
+        auto evt=input.read(d,view==Options||view==Home||view==Network);
         if(!evt)continue;
         char k=command(*evt);
         // F belongs to the length tabs here, even on CP437-only boards.
-        if(view==Info&&!screen.confirm&&std::get_if<char32_t>(&evt->value)&&
+        if(view==Info&&std::get_if<char32_t>(&evt->value)&&
            (page=='H'||page=='G'||page=='Y'||page=='P'||page=='C')&&(k=='F'||k=='B'||k=='A')){
             tab=k=='F'?RoundLength::Front:k=='B'?RoundLength::Back:RoundLength::All;
             if(page=='H'){selection=tab;changeView(Home);}
             dirty=true;continue;
         }
-        // Ignore hidden commands before they can open a prompt or change any view.
-        if(!k||(!prefs.allowUnicode&&(k=='U'||k=='F')))continue;
+        if(!k)continue;
         dirty=true;
-        if(screen.confirm){
-            screen.confirm=false;
-            if(k=='Y'){screen.toggleUnicode();refresh=true;}
-            if(k=='Q'&&view!=Home)changeView(Home);
+        // Arrows have the same gameplay commands as A, D, 8 and 2.
+        // In a menu they must never trigger Abandon, Distances or Daily.
+        const bool arrow=std::holds_alternative<od::extended_key>(evt->value);
+        if(view==Home){
+            if(arrow){club.move(club.keys(round,bool(network.store)),k);continue;}
+            if(k=='\r')k=club.focus;
+        }
+        if(view==Home&&k=='N'&&network.store){
+            network.menu.focus=0;
+            network.select(0);changeView(Network);continue;
+        }
+        if(view==Network){
+            if(network.rules){
+                if(k=='\r'||k=='Q'||k==27||k=='H'||k=='?')network.rules=false;
+                if(k==12)refresh=true;
+                continue;
+            }
+            if(!network.board){
+                if(arrow){network.menu.move(network.keys(),k);continue;}
+                if(k=='\r')k=network.menu.focus;
+                if(k=='H'||k=='?'){network.rules=true;continue;}
+            }
+            if(k=='R'||k==12){network.refresh();refresh=true;}
+            else if(k==27||k=='Q'){
+                if(network.board)network.select(0);
+                else changeView(Home);
+            }else if(network.board){
+                if(k=='A')network.page=(network.page+network.pages-1)%network.pages;
+                if(k=='D')network.page=(network.page+1)%network.pages;
+            }else if(k=='T'||k=='Y')network.select(k=='T'?5:6);
+            else if(k>='1'&&k<='4')network.select(k-'0');
+            else if(k=='D'&&network.canPlay&&!limited(false)){
+                net::Challenge challenge;
+                if(challenge.day!=network.menuDay)continue;
+                try{daily=network.store->resume(courses,network.key,challenge);}
+                catch(const std::exception& e){
+                    office.report("Daily save: "+string(e.what()));
+                    network.store.reset();changeView(Home);continue;
+                }
+                if(daily){
+                    network.menu.focus='D';
+                    network.day=challenge.day;playing=true;committed=false;
+                    changeView(Course);input.clear(d);
+                }
+            }
+            continue;
+        }
+        if(view==Options){
+            auto& choice=screen.display;
+            bool literal=std::get_if<char32_t>(&evt->value)!=nullptr;
+            if(k=='R'||k==12)refresh=true;
+            else if(options.testing&&k!='S'&&k!='Q')options.testKey(audio,k);
+            else if(k=='S'||k==27||k=='Q'){
+                if(k=='S'){
+                    if(screen.terminal.consoleOnly)choice=original;
+                    records.options(choice.choice,audio.flags);
+                }else choice=original;
+                audio.endEdit(k=='S');
+                changeView(Home);
+            }else options.action(screen.terminal,choice,allowArt,audio,k,literal);
+            continue;
+        }
+        if(view==Course&&k=='Z'){
+            if(audio.capable&&(audio.fxOK()||audio.musicOK()))audio.toggle();
             continue;
         }
         if(view==Identity){
             if(k=='R'||k=='\r'||k=='H'||k=='Q'){
                 records.selectName(k=='R',real);
-                changeView(round.active?Resume:Home);d.clear_input();
+                changeView(round.active?Resume:Home);input.clear(d);
             }
             continue;
         }
         if(view==Resume){
             if(k=='\r')startRound();
             if(k=='Q'||k=='M'||k==27)changeView(Home);
-            if(k=='A'){changeView(Confirm);d.clear_input();}
+            if(k=='A'){changeView(Confirm);input.clear(d);}
             continue;
         }
         if(k=='R'&&view==Home){page='R';changeView(Info);continue;}
@@ -1260,20 +1588,20 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
         if(view==Course && s.phase>=Power && s.phase<=Flight){
             if(k=='Q')homeAfterShot=true;
             if(k==' '){
-                s.key(k,now());checkpoint();
-                if(s.phase!=was)d.clear_input();
+                auto beforeKey=s.phase;
+                s.key(k,now());checkpoint();shotAudio(s,beforeKey);
+                if(s.phase!=beforeKey)input.clear(d);
             }
             continue;
         }
-        if(k=='U'){
-            if(!screen.unicode&&!utf8)screen.confirm=true;
-            else {screen.toggleUnicode();if(!utf8)refresh=true;}
-            continue;
-        }
-        if(k=='F'&&screen.unicode){screen.simple=!screen.simple;continue;}
         if(k=='M'){
-            if(screen.unicode){screen.toggleUnicode();if(!utf8)refresh=true;}
-            else {screen.toggle();records.color(screen.enhanced);}
+            if(view==Home){
+                original=screen.display;audio.beginEdit();
+                options={};changeView(Options);
+            }else if(!screen.terminal.consoleOnly){
+                screen.display.step(1,screen.terminal.hd);
+                records.color(screen.display.choice);
+            }
             continue;
         }
         if(k=='Q'){
@@ -1282,7 +1610,7 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
         }
         if(view==Home&&k=='B')break;
         if(view==Home&&k=='A'&&round.active){
-            changeView(Confirm);d.clear_input();continue;
+            changeView(Confirm);input.clear(d);continue;
         }
         if(view==Bet){
             if(k=='1'||k=='2'||k=='\r'){
@@ -1308,7 +1636,12 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
             tab=round.active?round.route:selection;
             if(k=='L'&&!round.active){page='H';changeView(Info);}
             else if(k=='C'||k=='P'||k=='Y'||k=='I'||k=='D'||(k=='G'&&!round.active)){page=k;changeView(Info);}
-            else if(k=='T'){if(limited(false))continue;playing=false;changeView(Course);}
+            else if(k=='T'){
+                if(limited(false))continue;
+                playing=false;
+                if(!visited&&screen.terminal.graphical(screen.display.choice))beginDrill(false);
+                visited=true;changeView(Course);
+            }
             else if(k=='S'&&(round.active||round.complete)){back=Home;changeView(Card);}
             else if(k=='\r'||k=='G'){
                 startRound();
@@ -1317,7 +1650,10 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
         }
         if(view==Help||view==Menu){
 
-            if(view==Menu && (k=='1'||k=='2'))s.choose(k=='1'?Tee::Pines:Tee::Angel);
+            if(view==Menu&&(k=='1'||k=='2')){
+                training=false;practiceShot.choose(k=='1'?Tee::Pines:Tee::Angel);
+            }else if(view==Menu&&k=='3'&&gr!=courses.end())beginDrill(false);
+            else if(view==Menu&&training&&(k=='G'||k=='T'))beginDrill(k=='G');
             else if(view==Menu && (k=='G'||k=='T')){
                 if(s.green!=(k=='G'))s.change();else s.reset();
             }else if(k!='\r'&&k!=27&&k!='X'&&k!='H'&&k!='?')continue;
@@ -1326,22 +1662,47 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
         if(k=='X'||k==27){changeView(playing?Home:Menu);continue;}
         if(k=='?'||k=='H'){changeView(Help);continue;}
         if(playing){
-            if(k=='S'){back=Course;changeView(Card);continue;}
+            if(k=='S'&&!daily){back=Course;changeView(Card);continue;}
             if(s.phase==Result){
                 if(k=='\r'){
+                    if(daily){
+                        if(daily->score().finished()){network.select(5);changeView(Network);}
+                        else{daily->advance();committed=false;limited(false);}
+                        input.clear(d);continue;
+                    }
                     round.advance();online.update(round);committed=false;
                     if(round.complete){back=Home;changeView(Card);}
                     else limited(false);
-                    d.clear_input();
+                    input.clear(d);
                 }
                 continue;
             }
         }
+        if(!playing&&training){
+            if(k=='G'){beginDrill(!s.green);continue;}
+            if(k=='T'){training=false;practiceShot.choose(Tee::Pines);continue;}
+            if(s.phase==Result){
+                if(k=='\r'){
+                    if(drill.score().finished())beginDrill(false);
+                    else drill.advance();
+                    input.clear(d);
+                }
+                continue;
+            }
+            if(s.phase==Aim&&string_view("WC+=-V").find(k)!=string_view::npos){
+                s.setWind(k);continue;
+            }
+        }else if(!playing&&k=='T'&&s.isAngel()&&gr!=courses.end()&&screen.terminal.graphical(screen.display.choice)){
+            beginDrill(false);continue;
+        }
         auto prev=s.phase;
         s.key(k,now());checkpoint();
-        if(prev!=s.phase)d.clear_input();
+        if(prev==Aim&&s.phase==Ready)audio.quietBird();
+        shotAudio(s,prev);
+        if(prev!=s.phase)input.clear(d);
     }
     if(d.connection()!=od::connection::disconnected){
+        audio.shutdown();
         d.set_attribute(7);d.clear_screen();
         d.println(mode.local?"BBS Golf local session complete.":"BBS Golf returning to the BBS.");
     }
@@ -1350,7 +1711,7 @@ void play(od::door& d,const Launch& mode,int speed,const Courses& courses,const 
 
 namespace golf {
 int launch(int argc,char**argv){
-    if(argc==2 && string_view(argv[1])=="--version"){std::cout<<"BBS Golf "<<version<<" | Public beta | " GOLF_PLATFORM " | OpenDoors 6.4.0-dev\n";return 0;}
+    if(argc==2 && string_view(argv[1])=="--version"){std::cout<<"BBS Golf "<<version<<" | " GOLF_PLATFORM " | OpenDoors 6.4.0-dev\n";return 0;}
     if(argc==2 && string_view(argv[1])=="--help"){std::cout<<usage;return 0;}
 #ifdef _WIN32
     wchar_t path[32768];
@@ -1371,9 +1732,25 @@ int launch(int argc,char**argv){
 #endif
     const auto root=fs::path(path).parent_path();
     const char* drp=std::getenv("BBSDEV_DRP");
-    bool hosted=drp!=nullptr;
+    bool hosted=drp!=nullptr || std::getenv("DOORDROP_INI")!=nullptr;
     string arg=argc==2?argv[1]:"";
-    bool menu=argc==1&&!drp;
+    if(arg=="--check-hub"){
+        if(hosted)fail("Use Sysop commands outside a caller session.");
+        Settings settings;
+        if(fs::exists(root/iniName))readSpeed(root/iniName,settings);
+        return net::checkHub(settings.network);
+    }
+    if(argc==3&&string_view(argv[1])=="--import-net")arg=argv[1];
+    if(arg=="--sync"||arg=="--net-worker"||arg=="--import-net"){
+        if(hosted&&arg!="--net-worker")fail("Use Sysop commands outside a caller session.");
+        Settings settings;
+        ensureConfig(root);readSpeed(root/iniName,settings);validatePaths(root,settings);
+        Office office(root,settings);
+        Gate gate(office.lock());
+        if(!gate.acquire(false))return 2;
+        return net::sync(office,arg=="--net-worker",arg=="--import-net",argc==3?fs::path(argv[2]):fs::path{});
+    }
+    bool menu=argc==1&&!hosted;
     if(menu||arg=="--check"||arg=="--maint"||arg=="--editor"){
         if(hosted)fail("Sysop commands are unavailable in a BBS session.");
         int result=tools(root,menu?"menu":arg);
@@ -1397,6 +1774,13 @@ int launch(int argc,char**argv){
     // OpenDoors rejects an empty account before it gives us the socket.
     if(prefs.postgres&&mode.drp&&mode.id.empty())
         fail("PostgreSQL requires a stable, nonzero caller ID on BBSDEV.DRP line 5.");
+    // OpenDoors temporarily switches the local console to CP437 during
+    // startup. Remember its actual encoding before opening that session.
+#ifdef _WIN32
+    if(mode.local)mode.localUtf8=GetConsoleOutputCP()==CP_UTF8;
+#else
+    mode.localUtf8=mode.local;
+#endif
     auto builder=od::door::builder();
     builder.program("BBS Golf",version).errors(od::encoding_errors::replace);
 #ifndef _WIN32
@@ -1407,9 +1791,14 @@ int launch(int argc,char**argv){
     }
 #endif
     if(mode.legacyNode) builder.node(mode.legacyNode);
-    if(mode.path.empty()) builder.local();
+    if(!mode.session.empty()) GolfOpenDoorsSession(mode.session.c_str());
+    else if(mode.path.empty()) builder.local();
     else if(!mode.drp) builder.drop_file(mode.path);
-    if(!mode.local) builder.silent();
+    if(!mode.local){
+        // Room for a bounded CTerm cache listing and split key reports.
+        od_control.od_in_buf_size=16384;
+        builder.silent();
+    }
     return builder.run([&](od::door& d){
         if(mode.local!=(d.connection()==od::connection::local)) fail("Unexpected connection mode. Check the drop file.");
         // OpenDoors reserves local Up/Down for changing the time limit.

@@ -24,7 +24,10 @@ with session('drp',rows=24,practice=False,forced=True) as (p,s,r):
   read(s2,b'already playing')
   with session('drp',node=3,practice=False,uid=100) as (p3,s3,r3):
    u=Terminal(s3);home(u);u.expect('On the tee',b'\r');u.expect('Resume round',b'q');leave(p3,s3)
- t.expect('XTerm 256',b'm')
+ t.expect('>1 Colors',b'm')
+ t.expect('Preview  Classic 16',b'1')
+ t.expect('Preview  XTerm 256',b'\r')
+ t.expect('XTerm 256',b's')
  t.expect('TEE PRACTICE',b't');t.expect('Play 18 holes',b'q')
  assert query('select count(*) from rounds')==[(1,)]
  start(t)

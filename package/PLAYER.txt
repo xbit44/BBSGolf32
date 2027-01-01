@@ -1,4 +1,17 @@
-BBS Golf v3.0b   |   Player guide
+BBS Golf v3.1   |   Player guide
+
+Golf starts offline. Network Golf stays gray while disabled.
+
+Network Golf (optional)
+On a networked BBS your alias, BBS name and new qualifying scores
+are shared on A-Net. This includes new 18-hole course records.
+Press N in the clubhouse if your BBS has enabled it. D plays or
+resumes the free Daily Challenge. Finish before midnight UTC.
+Every shot saves. You get one try per BBS. Your alias goes on the
+board. Practice and your regular round stay separate.
+H shows the rules. T shows today and Y shows yesterday. Use 1 to 4 for the course
+records. Left and Right turn pages. R refreshes and Q goes back.
+A yellow name marks you or your BBS. Equal scores share a rank.
 
 Choose a printable CP437 handle up to 31 characters long. Accented
 letters supported by CP437 are welcome. For unsupported characters,
@@ -18,7 +31,11 @@ Angel City C.C.     |   18 holes   |   Par 72   |   7,073 yards
 Oso Municipal       |   18 holes   |   Par 70   |   6,223 yards
 
 Clubhouse
-  Enter plays the displayed course or resumes your saved round.
+  Arrows move the light bar. Enter selects the highlighted row.
+  Play or Resume is highlighted first. Unavailable choices are skipped.
+  The light bar wraps at either end. Letter shortcuts work directly.
+  N opens Network Golf when your BBS enables it. Press D there to
+  play or resume the one-hole daily. Once finished, T is highlighted.
   New rounds default to 18 holes. L opens Round length. Press F for
   holes 1-9, B for holes 10-18, A for all 18 or Q to cancel. Press
   Enter in the clubhouse to start the displayed round. B at the
@@ -34,14 +51,67 @@ Clubhouse
   Cash rankings include all lengths. Q returns to the clubhouse.
 Use the same arrows and swing meter in both modes. Practice is unscored.
 
-Color mode
-  M switches between Classic 16 (the default) and XTerm 256.
-  This choice is saved. In XTerm 256, colored stars on dark green
-  mark trees. Stripes mark mown grass. Blue shades mark water.
+Display and Sound Options
+  In the clubhouse press M. The course stays on the left. Look for the
+  yellow > on the right. Up and Down select a row. Left and Right
+  adjust it. Pressing a number changes the setting and selects its row.
 
-  Press R to redraw on the course. Change colors in the clubhouse
-  or between shots. Wait for the ball to stop before switching.
-  Shading never changes a lie or a shot.
+  1   Cycle colors and see the change on the course
+  2   Toggle Unicode art
+  3   Toggle sound effects
+  4   Toggle clubhouse music
+
+  Enter changes the highlighted option. Stay here to try other settings.
+  S saves and returns to the clubhouse. Esc or Q cancels your changes.
+  Unicode art lasts for this visit only. The preview is free.
+
+  Classic 16          Original colors
+  XTerm 256           Indexed colors
+  TrueColor 24-bit    Natural grass, sand, trees and two water palettes
+  APC (HD)            Clubhouse, practice, all four courses and putts
+  Auto                Select colors for this terminal on each visit
+
+  New golfers start on Auto. The top line of details shows your
+  terminal, encoding and detected colors. If the terminal stays
+  silent, Auto uses Classic 16. You can still choose another mode.
+  (untested here) means your terminal may have trouble displaying it.
+  If anything looks wrong, press M, choose Classic 16 and press S.
+
+  On UTF-8 calls, 2 or U previews Unicode shapes if the Sysop allows it.
+  F switches between Simple and Full when Unicode is on. S keeps
+  the shapes for this visit only. CP437 supports all available color
+  settings. You can play without Unicode.
+
+  Between shots M cycles and saves color modes. R redraws the screen.
+  Changing colors leaves your lie, wind and stroke count alone.
+  Each hole keeps the same water palette every time you play it.
+
+Sound
+  Both sound channels start OFF. In options, 3 toggles effects and 4
+  toggles clubhouse music. The first time you turn them on, effects
+  use 70% and music uses 30%. Music has a quieter mix.
+
+  Left/Right or -/+ adjusts the selected volume in 10% steps. Zero
+  shows OFF. Right from OFF starts at 10%. Press 3 or 4 to bring back
+  that channel's last volume. O turns off both available channels.
+  If the Sysop installs more tracks, N plays the next one.
+
+  Press T to see the 19 effects beside the course. Up and Down scroll
+  and wrap around. Enter or Space plays the highlighted effect at your
+  last volume, even when effects are OFF. A visit mute silences samples.
+  Try Robin, Finch and Songbirds at positions 12, 13 and 14.
+  T or Esc returns to options with your edits intact. S saves and exits.
+  Q cancels all option edits and returns to the clubhouse.
+
+  Morning Tee fades out when you start practice or a round. It picks
+  up where you left off when you return. Listen for birds between
+  shots. The gallery reacts only in a scored round. On the course,
+  Z mutes or restores audio for this visit. The mute follows you to
+  the clubhouse. Press Z on the course again to clear it.
+
+  An unavailable option stays gray. Your saved settings are kept
+  for your next compatible visit. If playback stays silent, check
+  local sound or ask the Sysop which terminal settings to use.
 
 Round controls
   Arrows or A/D and 8/2   Move the white v to choose your direction.
@@ -64,7 +134,8 @@ OUT covers 1-9 and IN covers 10-18. Each nine has its own par.
 Strokes include penalties. Score against par covers finished holes.
 The limit is 10 per hole. Picked up means you reached that limit.
 
-Wind is fixed for the hole. Yellow points downwind. Center points
+Wind is fixed for the hole. The red needle in APC (HD) or the yellow
+indicator in text modes points downwind. Center points
 at the pin. To avoid a hazard, move the marker to choose a better
 line. The suggested club is the shortest that reaches in still air
 at 100% or the longest available. Adjust for the wind yourself.
@@ -92,8 +163,32 @@ and try 25% power. Press Enter, then tap Space to start and again to
 set distance. No snap or wind. Stop within 9 inches of the pin to
 sink the ball. A hard putt can roll past the cup or off the green.
 
-Practice controls
-  T                       Switch between Golden Pines 18 and Angel City 6.
+Grand Rapids 12 practice
+
+  With APC (HD), T in the clubhouse opens Grand Rapids 12 on the
+  first practice visit. In any mode use X then 3 in practice to
+  start this par 5. The same hole appears in the options preview.
+  The red compass needle points where the wind pushes the ball.
+  Tap Space for power, then to lock it and again when the slider
+  reaches the white snap mark. Putts use two taps. The numbers next
+  to the club give its full range from the current lie.
+
+  Enter after a result plays your next lie, including any penalty.
+  Enter after holing out or reaching ten strokes replays the hole.
+  G starts a separate 24-foot putt or restarts from the tee. You
+  can also putt by playing onto the green. No saved score, wager,
+  gallery, or change to your regular round. Play time still counts.
+
+  The first load may pause while SyncTERM caches the artwork. Use
+  a named entry with standard 8 by 16 cells. APC (HD) only appears
+  on compatible calls. If unavailable, the game uses detected colors
+  and keeps a saved APC (HD) preference. All 72 scored holes and the
+  original tees use graphics, including close-up views on the green.
+  Press M between shots to cycle colors. Press R to redraw.
+  The Windows console uses the usual text modes.
+
+Practice controls for the two original tees
+  T                       Switch practice tees. X lists the choices.
   Left / Right or A / D   Move the aim marker one column.
   Up / Down or 8 / 2      Move the aim marker one row.
   0                       Center the marker between tee and pin.
@@ -124,7 +219,7 @@ far off line. A centered snap always starts on the aim line.
 
 Wind is named for where it comes from. North is up. The compass
 points where the ball is pushed. N pushes down, E left, S up and
-W right. A star marks a diagonal push after a random wind.
+W right. In text modes a star marks a diagonal push after a random wind.
 Calm has no push. C restores the prior wind. Below 5 mph, - sets
 Calm. From Calm, + sets 5 mph. Wind controls are for tee practice.
 Changing wind resets a completed shot and retains aim and club.
@@ -158,7 +253,7 @@ Between practice shots
   Enter       Reset the ball after a result, keeping club and aim.
   H or ?      Show controls. Enter returns to the same setup.
   R / Ctrl+L  Redraw the screen. The clock keeps running.
-  X / Escape  Practice menu. 1 Golden Pines, 2 Angel City, G green.
+  X / Escape  Practice menu. 1 Golden Pines, 2 Angel City, 3 Grand Rapids.
               Enter resumes. T returns to the tee.
   Q           Return to the clubhouse. During a swing, Q takes you
               there as soon as the shot settles.

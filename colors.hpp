@@ -7,6 +7,8 @@ struct Indexed {
     const Map* course=nullptr;
     std::array<std::array<Tile,60>,16> art{};
     bool artReady=false,plain=false;
+    std::array<std::array<Tile,60>,16> rgb{};
+    bool rgbReady=false,rgbArt=false;
     int zoom=0;
     Tee tee=Tee::Pines;
     bool green=false,valid=false;
@@ -110,7 +112,7 @@ struct Indexed {
     // gameplay randomness. One map cell remains one terminal cell.
     void prepare(const Layout& s){
         if(valid&&zoom==s.zoom&&course==s.map&&green==s.green&&tee==s.tee)return;
-        artReady=false;
+        artReady=rgbReady=false;
         zoom=s.zoom;green=s.green;tee=s.tee;course=s.map;valid=true;
         auto at=[&](int x,int y){return inside({x,y})?s.tile({x,y}):'#';};
         uint32_t state=2112;
@@ -168,22 +170,62 @@ struct Indexed {
             if(s.tile({x,y})!='T')
                 art[y][x]=Landscape::terrain(s,x,y,base[y][x],false,false,simple);
         }
-        plain=simple;artReady=true;
+        plain=simple;artReady=true;rgbReady=false;
     }
-    void paint(Panel& panel,const Layout* layout,bool unicode=false,bool simple=false){
+    void classicArt(Panel& panel,const Layout& s,bool simple){
+        prepare(s);prepareArt(s,simple);
+        for(int y=0;y<16;y++)for(int x=0;x<60;x++){
+            auto& a=panel.frame[y][x];
+            auto c=Byte(a.ch);
+            if(c=='v'||c=='.'||c==','||c==254){
+                a.symbol=c=='v'?U'▼':c==','?U'·':c=='.'?U'•':U'●';
+                continue;
+            }
+            if(c==191||c==218||c==220)continue;
+            if(auto glyph=art[y][x].symbol){
+                a.symbol=simple&&c=='*'?U'♠':glyph;
+                switch(s.tile({x,y})){
+                    case '.':case 'g':a.attr=0x2a;break;
+                    case 's':a.attr=0x6e;break;
+                    case 'w':a.attr=0x19;break;
+                    case 'T':a.attr=0x20;break;
+                }
+            }
+        }
+    }
+    void paint(Panel& panel,const Layout* layout,bool unicode=false,bool simple=false,bool truecolor=false){
         constexpr Byte ink[]={16,25,70,37,124,133,179,250,244,67,119,87,203,213,221,231};
         constexpr Byte paper[]={16,17,28,23,124,90,130,250};
-        if(layout){prepare(*layout);if(unicode)prepareArt(*layout,simple);}
+        if(layout){
+            prepare(*layout);
+            if(unicode)prepareArt(*layout,simple);
+            if(truecolor&&(!rgbReady||rgbArt!=unicode)){
+                rgb=unicode?art:base;
+                for(int y=0;y<16;y++)for(int x=0;x<60;x++)RGB::turf(rgb[y][x],*layout,x,y);
+                rgbReady=true;rgbArt=unicode;
+            }
+        }
         for(int y=0;y<23;y++)for(int x=0;x<80;++x){
             auto& a=panel.frame[y][x];
             if(layout&&y<16&&x<60){
                 const auto c=Byte(a.ch);
-                a=unicode?art[y][x]:base[y][x];
+                const Tile& source=unicode?art[y][x]:base[y][x];
+                a=truecolor?rgb[y][x]:source;
+                if(truecolor){
+                    if(c=='.'||c=='v'||c==','||c==254||c==191||c==218||c==220){
+                        bool flag=c==191||c==218||c==220;
+                        bool dark=c==254||(unicode&&(source.bg==229||source.bg==223));
+                        a.fg=RGB::tag|(flag?(unicode?0xff0000:0xd70000):dark?0:0xffffff);
+                        a.ch=char(c);a.symbol=0;
+                        if(unicode&&!flag)a.symbol=c=='v'?U'▼':c==','?U'·':c=='.'?U'•':U'●';
+                    }else if(unicode&&c=='*'&&simple)a.symbol=U'♠';
+                    continue;
+                }
                 if(unicode){
                     if(c=='.'||c=='v'||c==','){
                         // Keep the white ball visible on light sand.
                         int markerInk=(a.bg==229||a.bg==223)?16:231;
-                        a=Landscape::glyph(c=='v'?U'▼':c=='.'?U'●':U'•',markerInk,a.bg);
+                        a=Landscape::glyph(c=='v'?U'▼':c=='.'?U'•':U'·',markerInk,a.bg);
                     }else if(c==191||c==218||c==220)a=pixel(c,196,a.bg);
                     else if(c==254)a=Landscape::glyph(U'●',16,a.bg);
                     else if(c=='*'&&simple)a.symbol=U'♠';
@@ -206,6 +248,7 @@ struct Indexed {
                 if(a.attr==0x0e)fg=226;
             }
             a=pixel(a.ch,fg,bg);
+            if(truecolor){a.fg=RGB::ui(fg);a.bg=RGB::ui(bg);}
         }
     }
 };

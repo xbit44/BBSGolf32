@@ -310,9 +310,9 @@ struct Editor:Database {
     void identity(){
         Statement q(db,"SELECT account,use_real,enhanced,alias,real FROM players LEFT JOIN profiles ON player=id WHERE id=?",id);
         requireRecord(q.row());auto orig=q.text(0),account=orig;
-        int pref=q.num(1),color=q.num(2);
+        int pref=q.num(1),color=sound::Flags::mode(q.num(2));
         auto tag=[](int v){return v<0?"Ask next login":v?"Real name":"Handle";};
-        auto palette=[](int v){return v?"XTerm 256":"Classic 16";};
+        auto palette=[](int v){return colorName(v);};
         for(;;){
             auto p=ui.page("Identity and preferences","S Save    Q / Esc Cancel");
             p.label(4,4,10,who());p.label(6,4,7,"Account     "+display(account));
@@ -321,7 +321,7 @@ struct Editor:Database {
             p.label(11,4,7,"P Ask at next eligible login");
             if(!local)p.label(13,4,14,"A Reassign BBS account (same drop file type)");
             p.label(17,4,7,"Names refresh from the BBS on login.");
-            bool dirty=account!=orig||pref!=q.num(1)||color!=q.num(2);
+            bool dirty=account!=orig||pref!=q.num(1)||color!=sound::Flags::mode(q.num(2));
             int k=ui.show(p);
             if(k=='Q'||k==27){if(!dirty||discard())return;}
             if(k=='P')pref=-1;
@@ -329,7 +329,7 @@ struct Editor:Database {
                 if(q.text(4).empty()&&pref!=1){ui.notice("No alternate real name supplied by this BBS.");continue;}
                 pref=pref==1?0:1;
             }
-            if(k=='M')color=!color;
+            if(k=='M')color=(color+1)%5;
             if(k=='A'&&!local){
                 if(orig.starts_with("name/")){ui.notice("This record uses a name fallback. A stable ID is required.");continue;}
                 auto s=ui.input("Reassign account","New BBS ID for this drop file type",40);
@@ -342,9 +342,9 @@ struct Editor:Database {
                 account=candidate;
             }
             if(k=='S'&&dirty&&save({"Account  "+display(orig)+" -> "+display(account),
-                "Name  "+string(tag(q.num(1)))+" -> "+tag(pref),"Colors  "+string(palette(q.num(2)))+" -> "+palette(color)},
+                "Name  "+string(tag(q.num(1)))+" -> "+tag(pref),"Colors  "+string(palette(sound::Flags::mode(q.num(2))))+" -> "+palette(color)},
                 account==orig?"":"REASSIGN",[&]{
-                    exec("UPDATE players SET account=?,use_real=?,enhanced=? WHERE id=?",account,pref,color,id);
+                    exec("UPDATE players SET account=?,use_real=?,enhanced=? WHERE id=?",account,pref,sound::Flags::unpack(q.num(2)).pack(color),id);
                     if(account!=orig)exec("DELETE FROM profiles WHERE player=?",id);
                 }))return;
         }
@@ -555,7 +555,7 @@ struct Editor:Database {
                 if(mask&4)exec("UPDATE rounds SET status='excluded' WHERE player=? AND status='done'",id);
                 if(mask&8)exec("UPDATE rounds SET status='abandoned' WHERE player=? AND status='open'",id);
                 if(mask&16)allowance(true);
-                if(mask&32)exec("UPDATE players SET enhanced=0,use_real=-1 WHERE id=?",id);
+                if(mask&32)exec("UPDATE players SET enhanced=3,use_real=-1 WHERE id=?",id);
             }))return;
         }
     }
@@ -732,8 +732,8 @@ void restore(UI& ui,Office& office){
     std::getline(marker,tag);std::getline(marker,build);
     if(tag.ends_with('\r'))tag.pop_back();
     if(build.ends_with('\r'))build.pop_back();
-    if(tag!="BBSGolf32 "+item.kind||(build!=version&&build!="v3.0b-rc27"&&build!="v3.0b-rc26"&&build!="v3.0b-rc25"&&build!="v3.0b-rc24"&&build!="v3.0b-rc23"&&build!="v3.0b-rc22"))
-        fail("Unsupported backup marker. Use a completed v3.0b or RC22 through RC27 set.");
+    if(tag!="BBSGolf32 "+item.kind||(build!=version&&build!="v3.1-rc10"&&build!="v3.1-rc9"&&build!="v3.1-rc8"&&build!="v3.1-rc7"&&build!="v3.1-rc6"&&build!="v3.1-rc5"&&build!="v3.1-rc4"&&build!="v3.1-rc3"&&build!="v3.1-rc2"&&build!="v3.1-rc1"&&build!="v3.1b"&&build!="v3.0b"&&build!="v3.0b-rc27"&&build!="v3.0b-rc26"&&build!="v3.0b-rc25"&&build!="v3.0b-rc24"&&build!="v3.0b-rc23"&&build!="v3.0b-rc22"))
+        fail("Unsupported backup marker. Use a v3.1, v3.1 RC1 to RC10, v3.1b, v3.0b or v3.0b RC22 to RC27 backup.");
     for(string ext:{"-journal","-wal","-shm"})
         if(fs::exists(item.dir/(item.file()+ext)))fail("Backup has extra journal files. Choose a standalone copy.");
     bool existing=fs::exists(to);
@@ -816,10 +816,50 @@ void restoreShared(UI& ui,Office& office){
     office.report("PostgreSQL restore #"+id+" safety "+safety.string());
     ui.notice("Board database restored and verified. Safety copy: "+safety.string());
 }
+void networkStatus(UI& ui,Office& office){
+    auto& cfg=office.cfg.network;
+    for(;;){
+        auto p=ui.page("Network Status","Q  Back");
+        p.label(4,4,11,(cfg.live()?"Live A-Net    ":"Loopback      ")+cfg.hub);
+        p.label(5,4,7,"BBSName       "+cfg.bbs);
+        if(!cfg.ready()||office.cfg.postgres){
+            p.label(8,4,14,office.cfg.postgres?"Networking requires SQLite.":"Set Enabled=Yes and BBSName in [Network].");
+            ui.show(p);return;
+        }
+        net::Store state(cfg.folder(office.cfg.data));
+        auto registered=state.meta("registered");
+        p.label(6,4,7,"Registered    "+(registered.empty()?"Pending":registered));
+        p.label(8,4,11,"Last success  "+state.meta("last"));
+        p.label(9,4,7,state.meta("message").substr(0,70));
+        p.label(11,4,14,"Pending "+state.count("pending"));
+        p.label(11,24,10,"Confirmed "+state.count("confirmed"));
+        p.label(11,47,12,"Rejected "+state.count("rejected"));
+        p.label(13,4,7,"Recent rejections");
+        Statement q(state.db,"SELECT mode,reason FROM events WHERE status='rejected' ORDER BY earned DESC LIMIT 3");
+        int y=14;
+        while(q.row())p.label(y++,4,12,(q.text(0)+"  "+q.text(1)).substr(0,70));
+        p.label(17,4,7,"New finishes only. No past course scores will upload.");
+        p.label(18,4,11,"S  Sync now     I  Import BBS key from golf-import.json");
+        p.label(19,4,11,"R  Retry rejected scores still eligible");
+        int k=ui.show(p);
+        if(k==27||k=='Q')return;
+        if(k=='R'){
+            if(ui.input("Retry rejected","Type RETRY to submit eligible rejected events again.",5)!="RETRY")continue;
+            state.run("UPDATE events SET status='pending',reason='' WHERE status='rejected' AND (day='' OR day=?)",net::utc(std::time(nullptr),true));
+        }
+        if(k=='I'&&ui.input("Import BBS key","Type IMPORT to enable Golf for this BBS.",6)!="IMPORT")continue;
+        if(k=='S'||k=='I'||k=='R'){
+            net::sync(office,false,k=='I');
+            ui.notice("Network sync    "+state.meta("message"));
+        }
+    }
+}
+
 void home(UI& ui,Office& office){
     for(;;){
         auto p=ui.page("Sysop editor",office.pg?"Q  Close editor and release shared lock":"Q  Close editor and release maint.loc");
         p.label(4,4,14,"Exclusive access   /   Callers wait while this editor is open.");
+        p.label(7,40,11,"N   Network Status");
         p.label(7,4,10,"G   Board golfers");p.label(9,4,10,"L   Local test golfers");
         p.label(11,4,11,"B   Create manual backup");p.label(12,4,11,"R   Restore backup");
         p.label(13,4,11,"C   Board course standings");
@@ -828,6 +868,7 @@ void home(UI& ui,Office& office){
         int k=ui.show(p);
         if(k==27||k=='Q')return;
         try{
+            if(k=='N')networkStatus(ui,office);
             if(k=='R'){if(office.pg)restoreShared(ui,office);else restore(ui,office);}
             if(k=='B')ui.notice("Verified manual backup: "+office.snapshot("manual").string());
             if(k=='L'||k=='G'||k=='C'){

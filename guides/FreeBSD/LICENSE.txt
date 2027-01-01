@@ -1,0 +1,51 @@
+BBS Golf v3.1   |   Credits and terms
+
+Original BBS Golf by Chris Neubauer, Neubauer Applications Uncorp.
+Historical BBS Golf v2.56 (c) 1993. This release includes the supplied
+Golden Pines, Grand Rapids, Angel City and Oso Municipal course files. DOS v2.56 is the gameplay reference.
+It includes no DOS game executable, Pascal source or player files.
+
+APC (HD) graphics include original BBS Golf artwork created with OpenAI
+image generation and a game renderer using the supplied course data.
+SyncTERM is a separate client. No SyncTERM source is bundled.
+
+Owner: xbit @ https://x-bit.org/info
+Co-Authored-By: OpenAI Codex (GPT-6.3 Astra)
+
+Thank you to Chris "Catty" Neubauer for creating the original BBS
+Golf door and sharing her Pascal source and course files with us.
+We hope calling back tomorrow and finding your ball right where
+you left it brings back some great memories.
+
+BBS Golf is free to play and host. No registration is needed for
+standalone play. You may distribute the intact release with its
+credits and notices. A-Net is optional and requires BBS registration.
+Earlier public releases retain their original terms.
+Original Morning Tee music and effects created with OpenAI Sound
+for BBS Golf. No external music library is required.
+All other rights in the game and course data are reserved except as
+provided here or under the applicable third-party licenses.
+Third-party licenses and their permissions remain in effect.
+
+OpenDoors by Brian Pirie and contributors, including Deuce.
+https://github.com/RealDeuce/OpenDoors
+Revision 01809ceea9f815008b13fc39169aaec53048ad2c (6.4.0 development).
+The executable links OpenDoors and Trio statically. On Jan-01-2027
+ODSession.patch added in-memory DOORDROP.INI session input to
+src/ODInEx1.c. The source snapshot is unchanged.
+See licenses/OpenDoors.txt and licenses/Trio.txt. OpenDoors source and relink instructions are included in relink/.
+You may modify the game for your own use, modify or replace OpenDoors,
+relink and reverse engineer for debugging those changes. Keep notices.
+
+SQLite 3.53.4 amalgamation, public domain. https://sqlite.org/
+
+
+Network Golf
+Thanks to Jerry Reed (StingRay) of A-Net Online for hosting the
+scoreboards and sharing his integration notes, Game Hub 1.0 and
+Score Hub 2.1.0 for testing.
+This build uses static curl 8.24.0 under licenses/curl.txt and the
+FreeBSD system OpenSSL and libmd libraries.
+
+OpenDoors is covered by the GNU LGPL in licenses/OpenDoors.txt.
+See relink/README.txt for its exact source and relink instructions.

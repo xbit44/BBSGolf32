@@ -1,4 +1,4 @@
-BBS Golf v3.0b | Windows build and relink
+BBS Golf v3.1 | Windows build and relink
 
 Run from a clean source folder outside any live installation.
 
@@ -6,23 +6,34 @@ OpenDoors 6.4.0 development, RealDeuce/OpenDoors
 01809ceea9f815008b13fc39169aaec53048ad2c
 od-source.zip is the original upstream snapshot. Its SHA256 is
 6656e29481033c1b650cf67d252d575060b050674a0594dc830c9323f74f7454.
-ODInQue-win32.patch contains the only change to those source inputs.
+Apply ODInQue-win32.patch and ODSession.patch to the original source.
 See licenses/OpenDoors.txt. Keep the original source notices.
 
-Tested with Visual Studio Build Tools 18, MSVC 19.51 x86, static /MT,
-C++20, Release, Ninja, CMake and Windows SDK. Use an x86 developer
-PowerShell. You may substitute a compatible modified
-library to relink the application.
+Use Visual Studio 2022 Build Tools, v143 14.44.35207, MSVC 19.44 x86,
+the static /MT runtime, C++20, Windows SDK 10.0.26100.0, CMake and
+Ninja. Open an x86 developer PowerShell with dumpbin on PATH.
+Use the same tools to build both OpenDoors and the game. You can
+substitute a compatible modified library to relink the application.
+
+Target Windows 7 SP1, 10 and 11 with one x86 Release build. The
+CMake post-build check rejects known newer imports. Run it again on
+the extracted EXE when packaging. Test gameplay on each target OS
+before claiming field compatibility. Using the newer 19.51 toolset
+in RC7 introduced direct imports of CopyFile2, CreateFile2 and
+GetSystemTimePreciseAsFileTime even with networking disabled.
 
 To build the pinned library and application from source, use these
 commands in a fresh working copy. They assume git and Ninja on PATH.
-Apply the patch once. Use a new output directory for each revision.
+Apply each patch once. Use a new output directory for each revision.
 
 Expand-Archive -LiteralPath od-source.zip -DestinationPath upstream
 $od = (Get-Item upstream/OpenDoors-01809ceea9f815008b13fc39169aaec53048ad2c).FullName
 $patch = (Get-Item ODInQue-win32.patch).FullName
 git -C $od apply --check $patch
 git -C $od apply $patch
+$session = (Get-Item ODSession.patch).FullName
+git -C $od apply --check $session
+git -C $od apply $session
 cmake -S $od -B libbuild -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DOPENDOORS_BUILD_EXAMPLES=OFF -DOPENDOORS_BUILD_SHARED=OFF -DOPENDOORS_BUILD_MSVC_STATIC_MT=ON "-DCMAKE_INSTALL_PREFIX=$pwd/sdk"
 cmake --build libbuild
 cmake --install libbuild
@@ -31,3 +42,6 @@ cmake --build app
 .\app\BBSGOLF32.exe --version
 
 Use the guides for this platform. libpq loads at run time only for PostgreSQL.
+
+Copy package/audio next to the game for sound. Copy install-xtrn.ini
+there for Synchronet. The platform guides are under guides/.

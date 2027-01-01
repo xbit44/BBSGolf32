@@ -16,6 +16,31 @@
 #endif
 
 namespace golf {
+namespace sound {
+// Low two bits retain the legacy color preference. Extended options
+// use a tag with a graphics bit, two enable bits and independent levels. Use the same atomic settings word on SQLite and PostgreSQL.
+struct Flags {
+    bool music=false,fx=false;
+    int musicLevel=3,fxLevel=7;
+    bool operator==(const Flags&)const=default;
+    int pack(int color)const{
+        // Keep RC1-3 color and volume words intact. HD uses a distinct
+        // tagged preference; its low two bits encode TrueColor.
+        if(color==4)return 0x311002|(int(music)<<2)|(int(fx)<<3)|(musicLevel<<4)|(fxLevel<<8);
+        if(*this==Flags{})return color;
+        return 0x310000|color|(int(music)<<2)|(int(fx)<<3)|(musicLevel<<4)|(fxLevel<<8);
+    }
+    static bool valid(int n){
+        return ((n&~0xfff)==0x310000||(n&~0xffc)==0x311002)&&((n>>4)&15)>0&&((n>>4)&15)<=10&&
+               ((n>>8)&15)>0&&((n>>8)&15)<=10;
+    }
+    static Flags unpack(int n){
+        if(!valid(n))return {};
+        return {bool(n&4),bool(n&8),(n>>4)&15,(n>>8)&15};
+    }
+    static int mode(int n){if(valid(n)&&(n&0x1000))return 4;return (n>=0&&n<4)||valid(n)?n&3:3;}
+};
+}
 using namespace practice;
 using std::string;
 namespace fs=std::filesystem;
@@ -257,7 +282,9 @@ struct Records {
     DbRef db;
     PlayerLock lock;
     int player=0,game=0,revision=0;
-    bool enhanced=false,ask=false,started=false,finishedRound=false;
+    int colorMode=3;
+    sound::Flags sounds{};
+    bool ask=false,started=false,finishedRound=false;
     string name;
     template<class... Args> void run(const char* sql,const Args&... args){
         std::lock_guard guard(access);
@@ -268,7 +295,7 @@ struct Records {
         Statement q(db,sql,args...);requireRecord(q.row());return q.num();
     }
     void changed(){db.changed();}
-    Records(const fs::path& dir,const string& key,const string& alias,const string& real,bool choice,Rules settings={},Pg* pg=nullptr):rules(settings){
+    Records(const fs::path& dir,const string& key,const string& alias,const string& real,bool choice,Rules settings={},Pg* pg=nullptr,bool hasAlias=true):rules(settings){
 #ifdef _WIN32
         if(dir.native().starts_with(L"\\\\")||GetDriveTypeW(dir.root_path().c_str())==DRIVE_REMOTE)
             throw StorageError("Use local disk storage for SQLite.");
@@ -279,10 +306,10 @@ struct Records {
         if(pg){
             db.pg=pg;
             Transaction tx(db);
-            run("INSERT INTO players(account,name,cash) VALUES(?,?,?) ON CONFLICT(account) DO NOTHING",account,display,rules.initial);
+            run("INSERT INTO players(account,name,cash,enhanced) VALUES(?,?,?,3) ON CONFLICT(account) DO NOTHING",account,display,rules.initial);
             player=value("SELECT id FROM players WHERE account=?",account);
             pg->playerLock(player);
-            profile(display,real,alias,choice);
+            profile(hasAlias?display:string{},real,alias,choice);
             tx.commit();
             return;
         }
@@ -316,12 +343,12 @@ struct Records {
         else if(v!=4)throw StorageError("Unsupported golf database version. Preserve this file.");
         if(v!=4)addRoutes(db);
         supportTables(db);
-        run("INSERT INTO players(id,account,name,cash) SELECT max(coalesce((SELECT max(id) FROM players),0),"
-            "coalesce((SELECT max(id) FROM retired),0))+1,?,?,? WHERE NOT EXISTS(SELECT 1 FROM players WHERE account=?)",
+        run("INSERT INTO players(id,account,name,cash,enhanced) SELECT max(coalesce((SELECT max(id) FROM players),0),"
+            "coalesce((SELECT max(id) FROM retired),0))+1,?,?,?,3 WHERE NOT EXISTS(SELECT 1 FROM players WHERE account=?)",
             account,display,rules.initial,account);
         player=value("SELECT id FROM players WHERE account=?",account);
         lock.acquire(dir/(std::to_string(player)+".lock"));
-        profile(display,real,alias,choice);
+        profile(hasAlias?display:string{},real,alias,choice);
         tx.commit();
     }
     void profile(const string& display,const string& real,const string& alias,bool choice){
@@ -329,7 +356,9 @@ struct Records {
             player,display,real.empty()?string{}:golfer::stored(real));
         int selected=value("SELECT use_real FROM players WHERE id=?",player);
         ask=selected==-1&&choice&&!real.empty()&&real!=alias;
-        enhanced=value("SELECT enhanced FROM players WHERE id=?",player)!=0;
+        colorMode=value("SELECT enhanced FROM players WHERE id=?",player);
+        sounds=sound::Flags::unpack(colorMode);
+        colorMode=sound::Flags::mode(colorMode);
         name=selected==1&&!real.empty()?real:alias;
         run("UPDATE players SET name=?,use_real=? WHERE id=?",golfer::stored(name),ask?-1:int(selected==1),player);
     }
@@ -338,7 +367,12 @@ struct Records {
         run("UPDATE players SET name=?,use_real=? WHERE id=?",golfer::stored(name),int(useReal),player);
         ask=false;
     }
-    void color(bool on){run("UPDATE players SET enhanced=? WHERE id=?",int(on),player);}
+    void options(int mode,sound::Flags flags){
+        if(mode!=colorMode||flags!=sounds)
+            run("UPDATE players SET enhanced=? WHERE id=?",flags.pack(mode),player);
+        colorMode=mode;sounds=flags;
+    }
+    void color(int mode){options(mode,sounds);}
     string currentCourse(){
         std::lock_guard guard(access);
         Statement q(db,"SELECT course FROM rounds WHERE player=? AND status='open'",player);

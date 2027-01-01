@@ -2,7 +2,7 @@ import subprocess as sp,os,sys,socket,contextlib,time,tempfile,pathlib,re,dateti
 from pathlib import Path
 exe=str(Path(sys.argv[1]).resolve())
 env=dict(os.environ)
-for k in ('BBSDEV_DRP','OPENDOORS_LOCAL_DISPLAY','TASK','DOOR','DORINFO','PCBOARD','RA','BBS','SBBSNNUM'):env.pop(k,None)
+for k in ('DOORDROP_INI','BBSDEV_DRP','OPENDOORS_LOCAL_DISPLAY','TASK','DOOR','DORINFO','PCBOARD','RA','BBS','SBBSNNUM'):env.pop(k,None)
 def read(s,token,t=5):
     data=b''
     end=time.monotonic()+t
@@ -15,8 +15,8 @@ def read(s,token,t=5):
     if token not in data:raise AssertionError((token,repr(data[-400:])))
     return data
 @contextlib.contextmanager
-def session(mode='door32',node=7,charset='IBM437',deadline='',via='file',ansi=True,name='Xbit',columns=80,rows=25,practice=True,uid=42,forced=False,real_name='Hidden Name',account=None):
-    with tempfile.TemporaryDirectory(dir='.',prefix='n ') as sub,socket.create_server(('127.0.0.1',0)) as listen,socket.create_connection(listen.getsockname()) as peer:
+def session(mode='door32',node=7,charset='IBM437',deadline='',via='file',ansi=True,name='Xbit',columns=80,rows=25,practice=True,uid=42,forced=False,real_name='Hidden Name',account=None,file_utf=False,fields=None):
+    with tempfile.TemporaryDirectory(dir=os.getenv('GOLF_TEST_NODES','.'),prefix='n ') as sub,socket.create_server(('127.0.0.1',0)) as listen,socket.create_connection(listen.getsockname()) as peer:
         folder=Path(sub).resolve()
         remote,_=listen.accept()
         with remote:
@@ -24,15 +24,34 @@ def session(mode='door32',node=7,charset='IBM437',deadline='',via='file',ansi=Tr
             handle=remote.fileno()
             peer.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
             args=[exe]; e=env.copy()
-            if mode=='door32':
+            named=mode in ('sfxini','syncini')
+            if named:
+                sync=mode=='syncini'
+                file=folder/('doordrop.ini' if sync else 'DOORDROP.INI')
+                items=dict(FILE_TIME="2027-01-01T12:00:00-08:00",SYS_SOFTWARE="Synchronet" if sync else "Spitfire-X BBS 1.0",
+                    SYS_NAME="Example",SYS_OP="Operator",SYS_NODE_NUM=node,SYS_VENDOR="SBBS" if sync else "SFX",
+                    COMM_TYPE="socket",COMM_HANDLE=handle,COMM_CHARSET="CP437" if charset=="IBM437" else charset,
+                    USER_ALIAS=name,USER_NUMBER=uid,USER_KEY=account or (f"{uid}-1234" if sync else f"User-{uid}"),
+                    TERM_TYPE="ansi" if ansi else "dumb",TERM_COLS=columns,TERM_ROWS=rows,TIME_LEFT=1740)
+                if sync:items["USER_REALNAME"]=real_name
+                if file_utf:items["FILE_UTF8"]=1
+                items.update(fields or {})
+                data="; test\r\n[file]\r\n"
+                for k,v in items.items():
+                    if v is None:continue
+                    if k in ('SYS_SOFTWARE','COMM_TYPE','USER_ALIAS','TERM_TYPE','TIME_LEFT'):data+='['+k.split('_')[0].lower()+']\r\n'
+                    data+=f"{k}={v}\r\n"
+                data+="[x-sfx]\r\nX_SFX_LEVEL=999\r\nUSER_ALIAS=Ignored\r\n\x1a\r\n"
+                file.write_bytes(data.encode("utf8" if file_utf else "cp437"))
+            elif mode=='door32':
                 file=folder/'DOOR32.SYS'
                 file.write_text(f'2\n{handle}\n38400\nTest BBS\n{uid}\n{real_name}\n{name}\n42\n29\n{int(ansi)}\n{node}\n',encoding='cp437')
             else:
                 file=folder/'BBSDEV.DRP'
                 if account is None:account=f'User-{uid}'
                 file.write_text(f'1.0\nsocket\n{handle}\n{name}\n{account}\n{columns}\n{rows}\n{"Y" if ansi else "N"}\nN\n1.332\n{deadline}\n{charset}\nen-US\nTest BBS\nExample\nOperator\n42\n{node}\nN\n',encoding='utf8')
-            if via=='env':e['BBSDEV_DRP']=str(file)
-            else:args+=['--drop',str(folder if via=='dir' else file)]
+            if via in ('env','both','envdir'):e['DOORDROP_INI' if named else 'BBSDEV_DRP']=str(file)
+            if via!='env':args+=['--drop',str(folder if via in ('dir','envdir') else file)]
             original=file.read_bytes()
             p=sp.Popen(args,cwd=folder,env=e,stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.PIPE,**(dict(close_fds=False,creationflags=sp.CREATE_NO_WINDOW)
                        if os.name=='nt' else dict(pass_fds=(handle,))))
@@ -44,6 +63,7 @@ def session(mode='door32',node=7,charset='IBM437',deadline='',via='file',ansi=Tr
                 out,err=p.communicate(timeout=6)
                 assert p.returncode==((1 if os.name=='nt' else -9) if forced else 0),(p.returncode,out[-200:],err[-200:])
                 assert file.read_bytes()==original
+                if named:assert list(folder.iterdir())==[file]
             finally:
                 if p.poll()==None:p.kill()
                 out,err=p.communicate()
@@ -100,9 +120,13 @@ class Terminal:
 
 def package(root):
     import tarfile,zipfile
-    if os.name=='nt':
-        with zipfile.ZipFile(sys.argv[1]) as z:z.extractall(root)
-        return root/'BBSGOLF32.exe'
+    if zipfile.is_zipfile(sys.argv[1]):
+        with zipfile.ZipFile(sys.argv[1]) as z:
+            z.extractall(root)
+            if os.name=='nt':return root/'BBSGOLF32.exe'
+            assert (z.getinfo('bbsgolf32').external_attr>>16)&0o111==0o111
+            (root/'bbsgolf32').chmod(0o755)
+            return root/'bbsgolf32'
     with tarfile.open(sys.argv[1]) as z:
         for entry in z:
             assert (entry.isfile() or entry.isdir()) and '..' not in Path(entry.name).parts and not entry.name.startswith('/')

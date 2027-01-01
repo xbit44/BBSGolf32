@@ -1,0 +1,71 @@
+--- a/src/ODInEx1.c
++++ b/src/ODInEx1.c
+@@ -776,6 +776,15 @@
+  * represented by the legacy OpenDoors control structure. Newer version 1
+  * minor revisions may append fields, which are ignored.
+  */
++/* BBS Golf modification, 2027-01-01. One-shot, process-local input
++ * for a mapped DOORDROP.INI session. The game owns the text until init.
++ * The normal BBSDEV parser still validates and owns its working copy. */
++static const char *golfSessionText = NULL;
++void GolfOpenDoorsSession(const char *text)
++{
++   golfSessionText = text;
++}
++
+ BOOL ODInitReadBBSDevDropFile(const char *pszPath)
+ {
+    FILE *pfFile = NULL;
+@@ -805,12 +814,25 @@
+       pszBBSDevUserID = NULL;
+    }
+ 
+-   if(!ODBBSDevAbsolutePath(pszPath))
++   if(golfSessionText == NULL && !ODBBSDevAbsolutePath(pszPath))
+       return(FALSE);
+ #ifdef ODPLAT_NIX
+    dwNativeMaximum = (DWORD_PTR)INT_MAX;
+ #endif
+ 
++   if(golfSessionText != NULL)
++   {
++      const char *text = golfSessionText;
++      golfSessionText = NULL;
++      nSize = strlen(text);
++      if(nSize == 0 || nSize >= 4096 || text[nSize - 1] != '\n')
++         return(FALSE);
++      pszFile = (char *)malloc(nSize + 1);
++      if(pszFile == NULL)
++         return(FALSE);
++      memcpy(pszFile, text, nSize + 1);
++      goto parse_record;
++   }
+    pfFile = fopen(pszPath, "rb");
+    if(pfFile == NULL)
+       return(FALSE);
+@@ -841,6 +863,7 @@
+       BBSDEV_REJECT();
+    pszFile[nSize] = '\0';
+ 
++parse_record:
+    if(nSize >= 3)
+    {
+       if((unsigned char)pszFile[0] == 0xef)
+@@ -1378,7 +1401,7 @@
+    pszFile = NULL;
+ 
+ finished:
+-   fclose(pfFile);
++   if(pfFile != NULL) fclose(pfFile);
+    if(pszFile != NULL)
+       free(pszFile);
+    if(!bValid)
+@@ -1625,7 +1648,7 @@
+    }
+ 
+    /* BBSDEV.DRP uses an explicit full path supplied by the launcher. */
+-   else if((pointer = getenv("BBSDEV_DRP")) != NULL)
++   else if((pointer = getenv("BBSDEV_DRP")) != NULL || golfSessionText != NULL)
+    {
+       if(!ODInitReadBBSDevDropFile(pointer))
+       {

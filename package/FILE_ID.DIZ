@@ -1,8 +1,8 @@
-BBS Golf v3.0b FreeBSD amd64
-Public beta for ANSI BBS systems
-Built-in SQLite or shared PostgreSQL
-Resume your round across systems
-Four courses and 9 or 18 holes
-BBSDEV.DRP and DOOR32.SYS sockets
-Released: Dec-22-2026
+BBS Golf v3.1 Game files
+Four courses, 72 holes and practice
+Play nine or 18. Every stroke saves.
+TrueColor, SyncTERM APC (HD) and sound
+Optional A-Net Daily and course records
+DOORDROP.INI and Synchronet installer
+Released: Jan-01-2027
 https://github.com/xbit44/BBSGolf32

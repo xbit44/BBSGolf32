@@ -1,16 +1,36 @@
-BBS Golf v3.0b   |   Public beta   |   Dec 22, 2026
+BBS Golf v3.1  |  January 1, 2027
 
-Play four classic courses as a native Windows, Linux or FreeBSD door.
-Choose the front nine, back nine or 18 holes. Each stroke saves
-automatically. Practice putting or try different winds on the tee.
-Switch between Classic 16 and XTerm 256 with M in the clubhouse.
-Optional Unicode art requires a UTF-8 session and Sysop setup.
-Use --check to verify the install and --editor to manage golfers,
-create backups and restore snapshots.
+IN THE CLUBHOUSE
+Move the highlight with the arrows and press Enter. Letter shortcuts
+still work. Use G to choose a course and L for the front nine, back
+nine or all 18 holes. T takes you to practice. Every stroke saves.
 
-Optional PostgreSQL board shared by Windows, Linux and FreeBSD doors.
-Use a stable BBS ID and matching BoardID to resume on another host.
-One game clock, per-golfer locks, shared standings and board snapshots.
-Install libpq separately for shared play. See SYSOP.txt before setup.
-Existing SQLite boards and --local need no PostgreSQL runtime.
-No automatic import or merging of old boards.
+DISPLAY AND SOUND
+Press M. Use 1 to cycle Classic 16, XTerm 256, TrueColor, APC (HD)
+and Auto. On compatible SyncTERM connections, Auto checks for full
+graphics support. APC (HD) adds clubhouse art, detailed overhead
+courses, clubs, ball movement and putting views across all 72 holes.
+2 toggles Unicode. 3 and 4 switch effects and music off or back on
+at their previous volume. Left and Right adjust the level by 10%.
+T auditions effects without changing the saved level. Enter changes
+the highlighted option. S saves and Esc cancels.
+
+NETWORK GOLF
+A-Net is optional and starts off. Press N on a participating board,
+then D to play or resume today's free hole. Everyone gets the same
+hole and wind. Each 72-day shuffle covers all four courses.
+There is one attempt per golfer per BBS. The meter runs at 100%.
+Each stroke saves separately. Finish by midnight UTC.
+T shows today's standings, Y shows yesterday and 1 through 4 show
+all-time 18-hole course records. H opens the rules.
+
+SYSOPS
+Native sockets now accept DOORDROP.INI alongside BBSDEV.DRP and
+DOOR32.SYS. Fresh Synchronet installs prefer DOORDROP.INI when
+supported. See SYSOP.txt before changing the drop type.
+Read README.txt before upgrading. Keep the game INI, golfer data,
+backups and registration. The new Synchronet install-xtrn.ini is for
+fresh installations. A-Net uses SQLite and a socket caller with a
+stable ID and alias. Only new qualifying scores are sent. Existing
+records remain local. See NETWORK.txt before enabling network play.
+Thanks to StingRay for hosting the A-Net leaderboards.
